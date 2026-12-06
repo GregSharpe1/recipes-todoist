@@ -114,13 +114,13 @@ func (a *App) softDeleteRegularListByID(ctx context.Context, id string) (bool, e
 	return a.repo.SoftDeleteRegularListByID(ctx, id)
 }
 
-func (a *App) updateRegularListItems(ctx context.Context, id string, items []string) error {
-	return a.repo.UpdateRegularListItems(ctx, id, items)
+func (a *App) updateRegularList(ctx context.Context, id string, items []string, cover string) error {
+	return a.repo.UpdateRegularList(ctx, id, items, cover)
 }
 
-func (a *App) createRegularList(ctx context.Context, name string, items []string) error {
-	baseID := makeRecipeID(name)
-	list := RegularList{ID: baseID, Name: name, Items: items}
+func (a *App) createRegularList(ctx context.Context, list RegularList) error {
+	baseID := makeRecipeID(list.Name)
+	list.ID = baseID
 
 	inserted, err := a.insertRegularList(ctx, list)
 	if err != nil {

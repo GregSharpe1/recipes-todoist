@@ -84,6 +84,18 @@ func parseIngredientFields(r *http.Request) []string {
 	return out
 }
 
+func prefillIngredientRows(names, measurements []string) []prefillRow {
+	rows := make([]prefillRow, 0, len(names))
+	for i, name := range names {
+		row := prefillRow{Name: name}
+		if i < len(measurements) {
+			row.Measurement = measurements[i]
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
 func parseIngredientFieldsFromPrefix(r *http.Request, prefix string) []string {
 	names := r.Form[prefix+"ingredient_name[]"]
 	measurements := r.Form[prefix+"ingredient_measurement[]"]

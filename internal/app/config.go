@@ -75,21 +75,30 @@ func resolveTodoistAPIBaseURL() string {
 }
 
 func (a *App) redirectError(w http.ResponseWriter, r *http.Request, msg string) {
-	target := "/?error=" + urlQueryEscape(msg)
-	if tab := currentTab(r); tab == "regular" {
-		target += "&tab=regular"
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	redirectResult(w, r, "", "error", msg)
 }
 
 func (a *App) redirectNotice(w http.ResponseWriter, r *http.Request, msg string) {
-	target := "/?notice=" + urlQueryEscape(msg)
-	if tab := currentTab(r); tab == "regular" {
-		target += "&tab=regular"
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	redirectResult(w, r, "", "notice", msg)
 }
 
-func urlQueryEscape(s string) string {
-	return url.QueryEscape(s)
+func redirectResult(w http.ResponseWriter, r *http.Request, detailPath, key, message string) {
+	query := url.Values{key: {message}}
+	view := r.URL.Query().Get("view")
+	if detailPath != "" && (view == "detail" || view == "edit") {
+		if view == "edit" && key == "error" {
+			query.Set("edit", "1")
+		}
+		http.Redirect(w, r, detailPath+"?"+query.Encode(), http.StatusSeeOther)
+		return
+	}
+
+	tab := currentTab(r)
+	if tab == "regular-add" && key == "notice" {
+		tab = "regular"
+	}
+	if tab == "regular" || tab == "regular-add" {
+		query.Set("tab", tab)
+	}
+	http.Redirect(w, r, "/?"+query.Encode(), http.StatusSeeOther)
 }

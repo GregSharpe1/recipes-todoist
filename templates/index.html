@@ -63,6 +63,11 @@
       background: var(--surface-muted);
     }
 
+    .section-tabs {
+      width: fit-content;
+      margin-bottom: 1rem;
+    }
+
     .tab-link {
       display: inline-flex;
       align-items: center;
@@ -79,7 +84,7 @@
 
     .tab-link:hover { color: var(--ink); background: #f7f9f4; }
 
-    .tab-link[aria-current="page"] {
+    .tab-link[aria-current] {
       background: var(--surface);
       color: var(--primary);
       border-color: var(--line);
@@ -278,8 +283,6 @@
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
     }
 
-    .panel + .recipes { margin-top: 1.2rem; }
-
     .card {
       background: var(--surface);
       border: 1px solid var(--line);
@@ -298,6 +301,9 @@
       object-fit: cover;
       background: var(--surface-muted);
     }
+
+    .recipe-photo-link { display: block; }
+    .recipe-photo-link:focus-visible { outline-offset: -4px; }
 
     .recipe-photo-placeholder {
       display: grid;
@@ -320,6 +326,14 @@
       font: 500 clamp(1.35rem, 2.1vw, 1.7rem)/1.15 var(--display-font);
       overflow-wrap: anywhere;
     }
+
+    .card-title-link {
+      color: inherit;
+      text-decoration-color: var(--line);
+      text-underline-offset: 0.18em;
+    }
+
+    .card-title-link:hover { color: var(--primary); text-decoration-color: currentColor; }
 
     .title-row {
       display: flex;
@@ -370,13 +384,6 @@
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 0.5rem;
       align-items: center;
-    }
-
-    .card-actions {
-      margin-top: auto;
-      display: flex;
-      gap: 0.45rem;
-      flex-wrap: wrap;
     }
 
     .recipe-card-actions {
@@ -552,13 +559,12 @@
       .tab-link { padding-inline: 0.65rem; font-size: 0.9rem; }
       .ingredient-row:not(.method-row) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
       .ingredient-row input { padding-inline: 0.45rem; }
-      .card-actions { gap: 0.4rem; }
       .modal-card { padding: 0.85rem; border-radius: 14px; }
       .check-row { padding: 0.42rem 0.48rem; }
     }
 
     @media (max-width: 460px) {
-      .tabs { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .site-bar .tabs { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -567,14 +573,22 @@
     <div class="site-bar-inner">
       <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Recipes &amp; Shopping</a>
       <nav class="tabs" aria-label="Dashboard Sections">
-        <a class="tab-link" href="/?tab=recipes"{{if eq .ActiveTab "recipes"}} aria-current="page"{{end}}>Recipes</a>
-        <a class="tab-link" href="/?tab=add"{{if eq .ActiveTab "add"}} aria-current="page"{{end}}>Add Recipe</a>
-        <a class="tab-link" href="/?tab=import"{{if eq .ActiveTab "import"}} aria-current="page"{{end}}>Import Recipe</a>
-        <a class="tab-link" href="/?tab=regular"{{if eq .ActiveTab "regular"}} aria-current="page"{{end}}>Regular Items</a>
+        <a class="tab-link" href="/?tab=recipes"{{if eq .ActiveTab "recipes"}} aria-current="page"{{else if or (eq .ActiveTab "add") (eq .ActiveTab "import")}} aria-current="location"{{end}}>Recipes</a>
+        <a class="tab-link" href="/?tab=regular"{{if eq .ActiveTab "regular"}} aria-current="page"{{else if eq .ActiveTab "regular-add"}} aria-current="location"{{end}}>Regular Items</a>
       </nav>
     </div>
   </header>
   <main class="container">
+    {{if or (eq .ActiveTab "regular") (eq .ActiveTab "regular-add")}}
+    <nav class="tabs section-tabs" aria-label="Regular items actions">
+      <a class="tab-link" href="/?tab=regular-add"{{if eq .ActiveTab "regular-add"}} aria-current="page"{{end}}>Add Regular Items</a>
+    </nav>
+    {{else}}
+    <nav class="tabs section-tabs" aria-label="Recipe actions">
+      <a class="tab-link" href="/?tab=add"{{if eq .ActiveTab "add"}} aria-current="page"{{end}}>Add Recipe</a>
+      <a class="tab-link" href="/?tab=import"{{if eq .ActiveTab "import"}} aria-current="page"{{end}}>Import Recipe</a>
+    </nav>
+    {{end}}
     <header class="page-head">
       {{if eq .ActiveTab "recipes"}}
       <div>
@@ -594,6 +608,12 @@
         <p class="eyebrow">Cookbook</p>
         <h1 class="display-title">Import a recipe</h1>
         <p class="lead">Paste a recipe link, then review the ingredients and method before saving.</p>
+      </div>
+      {{else if eq .ActiveTab "regular-add"}}
+      <div>
+        <p class="eyebrow">Shopping</p>
+        <h1 class="display-title">Add regular items</h1>
+        <p class="lead">Save a list of items you shop for regularly.</p>
       </div>
       {{else}}
       <div>
@@ -709,7 +729,9 @@
       {{range .Recipes}}
       <article class="card">
         {{if .ImagePath}}
-        <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
+        <a class="recipe-photo-link" href="/recipes/{{.ID}}" aria-label="View recipe: {{.Name}}">
+          <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
+        </a>
         {{else}}
         <div class="recipe-photo-placeholder" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
@@ -719,7 +741,7 @@
         {{end}}
         <div class="card-body">
           <div class="title-row">
-            <h3>{{.Name}}</h3>
+            <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
             {{if .SourceLabel}}<span class="source-badge">Imported from {{.SourceLabel}}</span>{{end}}
           </div>
           <div class="recipe-card-actions">
@@ -826,23 +848,32 @@
       <article class="panel empty">No recipes yet. <a href="/?tab=add">Add your first recipe</a> or <a href="/?tab=import">import one</a>.</article>
       {{end}}
     </section>
-    {{else if eq .ActiveTab "regular"}}
+    {{else if eq .ActiveTab "regular-add"}}
     <section class="panel">
       <h2>Add Regular List</h2>
-      <form method="post" action="/api/regular-lists?tab=regular">
+      <form method="post" action="/api/regular-lists?tab=regular-add">
         <div class="form-grid">
           <div class="field full">
             <label for="regular-name">Name</label>
-            <input id="regular-name" name="name" type="text" placeholder="Weekly Staples" required>
+            <input id="regular-name" name="name" type="text" placeholder="Weekly Staples" value="{{.PrefillName}}" required>
           </div>
+          {{template "regular-cover-picker" .}}
           <div class="field full">
             <label>Items + measurement</label>
             <div id="regular-builder" class="ingredient-builder">
+              {{range $index, $row := .PrefillRows}}
+              <div class="ingredient-row">
+                <input name="regular_ingredient_name[]" type="text" placeholder="Item" aria-label="Item" value="{{$row.Name}}"{{if eq $index 0}} required{{end}}>
+                <input name="regular_ingredient_measurement[]" type="text" placeholder="Amount" aria-label="Measurement" value="{{$row.Measurement}}">
+                <button class="row-remove" type="button" aria-label="Remove item">Remove</button>
+              </div>
+              {{else}}
               <div class="ingredient-row">
                 <input name="regular_ingredient_name[]" type="text" placeholder="Item" aria-label="Item" required>
                 <input name="regular_ingredient_measurement[]" type="text" placeholder="Amount" aria-label="Measurement">
                 <button class="row-remove" type="button" aria-label="Remove item">Remove</button>
               </div>
+              {{end}}
             </div>
             <div class="inline-actions">
               <button id="add-regular-item" class="secondary" type="button">Add item</button>
@@ -854,76 +885,27 @@
         </div>
       </form>
     </section>
-
+    {{else if eq .ActiveTab "regular"}}
     <section class="recipes">
       {{range .RegularLists}}
       <article class="card">
+        <a class="recipe-photo-link" href="/regular-lists/{{.ID}}" aria-label="View regular list: {{.Name}}">
+          <img class="recipe-photo" src="{{.CoverPath}}" alt="" loading="lazy">
+        </a>
         <div class="card-body">
           <div class="title-row">
-            <h3>{{.Name}}</h3>
-          </div>
-          <div class="card-actions">
-            <button type="button" class="open-modal" data-modal-id="regular-push-modal-{{.ID}}">Add to Todoist</button>
-            <button type="button" class="secondary open-modal" data-modal-id="regular-edit-modal-{{.ID}}">Edit</button>
-            <form method="post" action="{{.DeletePath}}?tab=regular" onsubmit="return confirm('Are you sure you want to remove this regular list?');">
-              <button class="secondary" type="submit">Remove</button>
-            </form>
+            <h3><a class="card-title-link" href="/regular-lists/{{.ID}}">{{.Name}}</a></h3>
           </div>
         </div>
       </article>
 
-      <div class="modal" id="regular-push-modal-{{.ID}}" hidden>
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="regular-push-title-{{.ID}}">
-          <h4 class="modal-title" id="regular-push-title-{{.ID}}">Add Regular Items to Todoist</h4>
-          <form method="post" action="{{.PushPath}}?tab=regular">
-            <input type="hidden" name="selection_mode" value="1">
-            {{$regularID := .ID}}
-            <ul class="checklist">
-              {{range $idx, $item := .Items}}
-              <li class="check-row">
-                <input id="regular-push-{{$regularID}}-{{$idx}}" type="checkbox" name="item_idx[]" value="{{$idx}}" checked>
-                <label for="regular-push-{{$regularID}}-{{$idx}}">{{$item}}</label>
-              </li>
-              {{end}}
-            </ul>
-            <div class="modal-actions">
-              <button type="button" class="secondary close-modal" data-modal-id="regular-push-modal-{{.ID}}">Cancel</button>
-              <button type="submit">Add Selected to Todoist</button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div class="modal" id="regular-edit-modal-{{.ID}}" hidden>
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="regular-edit-title-{{.ID}}">
-          <h4 class="modal-title" id="regular-edit-title-{{.ID}}">Edit Regular Items - {{.Name}}</h4>
-          <form class="edit-ingredients-form" data-edit-list-form data-input-name="item_text[]" method="post" action="{{.SaveItemsPath}}?tab=regular">
-            <ul class="ingredient-edit-list" data-edit-list>
-              {{range .Items}}
-              <li class="ingredient-edit-item">
-                <div class="ingredient-edit-row">
-                  <input type="text" name="item_text[]" value="{{.}}" required>
-                  <button class="secondary btn-small edit-row-remove" type="button">Remove</button>
-                </div>
-              </li>
-              {{end}}
-            </ul>
-            <div class="modal-actions left">
-              <button type="button" class="secondary edit-row-add">Add Item</button>
-            </div>
-            <div class="modal-actions">
-              <button type="button" class="secondary close-modal" data-modal-id="regular-edit-modal-{{.ID}}">Cancel</button>
-              <button type="submit">Save Changes</button>
-            </div>
-          </form>
-        </div>
-      </div>
       {{else}}
-      <article class="panel empty">No regular lists yet. Add your first one above.</article>
+      <article class="panel empty">No regular lists yet. <a href="/?tab=regular-add">Add your first list</a>.</article>
       {{end}}
     </section>
     {{end}}
   </main>
+  <script src="/static/edit-list.js" defer></script>
   <script>
     (function () {
       const createBuilderRow = function (nameField, measurementField, namePlaceholder, measurementPlaceholder) {
@@ -1015,42 +997,6 @@
         });
       }
 
-      const createEditIngredientRow = function (value, inputName) {
-        const li = document.createElement('li');
-        li.className = 'ingredient-edit-item';
-        const row = document.createElement('div');
-        row.className = 'ingredient-edit-row';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.name = inputName;
-        input.required = true;
-        input.value = value || '';
-        const removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'secondary btn-small edit-row-remove';
-        removeBtn.textContent = 'Remove';
-        row.appendChild(input);
-        row.appendChild(removeBtn);
-        li.appendChild(row);
-        return li;
-      };
-
-      const refreshEditRows = function (list, inputName) {
-        const rows = list.querySelectorAll('.ingredient-edit-item');
-        rows.forEach(function (row, index) {
-          const removeBtn = row.querySelector('.edit-row-remove');
-          const input = row.querySelector('input[name="' + inputName + '"]');
-          if (removeBtn) {
-            removeBtn.disabled = rows.length === 1;
-            removeBtn.style.opacity = rows.length === 1 ? '0.5' : '1';
-            removeBtn.style.cursor = rows.length === 1 ? 'not-allowed' : 'pointer';
-          }
-          if (input) {
-            input.required = index === 0;
-          }
-        });
-      };
-
       const createEditMethodRow = function (value) {
         const li = document.createElement('li');
         li.className = 'method-edit-item';
@@ -1074,40 +1020,6 @@
       };
 
       document.querySelectorAll('[data-edit-list-form]').forEach(function (form) {
-        const list = form.querySelector('[data-edit-list]');
-        const addRowButton = form.querySelector('.edit-row-add');
-        const inputName = form.getAttribute('data-input-name') || 'ingredient_text[]';
-        if (!list || !addRowButton) {
-          return;
-        }
-
-        if (list.querySelectorAll('.ingredient-edit-item').length === 0) {
-          list.appendChild(createEditIngredientRow('', inputName));
-        }
-
-        addRowButton.addEventListener('click', function () {
-          list.appendChild(createEditIngredientRow('', inputName));
-          refreshEditRows(list, inputName);
-        });
-
-        list.addEventListener('click', function (event) {
-          const target = event.target;
-          if (!(target instanceof HTMLElement) || !target.classList.contains('edit-row-remove')) {
-            return;
-          }
-          const row = target.closest('.ingredient-edit-item');
-          if (!row) {
-            return;
-          }
-          if (list.querySelectorAll('.ingredient-edit-item').length === 1) {
-            return;
-          }
-          row.remove();
-          refreshEditRows(list, inputName);
-        });
-
-        refreshEditRows(list, inputName);
-
         const methodList = form.querySelector('[data-method-edit-list]');
         const methodAddButton = form.querySelector('.method-row-add');
         if (!methodList || !methodAddButton) {

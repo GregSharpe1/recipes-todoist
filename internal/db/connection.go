@@ -78,11 +78,23 @@ CREATE TABLE IF NOT EXISTS regular_lists (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
 	items_json TEXT NOT NULL,
+	cover TEXT NOT NULL DEFAULT '',
 	deleted_at TEXT,
 	created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );`
 	if _, err := db.ExecContext(ctx, qRegular); err != nil {
 		return err
+	}
+
+	var coverColumn int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('regular_lists') WHERE name = 'cover'`).Scan(&coverColumn)
+	if err != nil {
+		return err
+	}
+	if coverColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE regular_lists ADD COLUMN cover TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
 	}
 
 	return nil

@@ -36,6 +36,10 @@ func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) renderIndex(w http.ResponseWriter, data indexData) {
+	if data.ActiveTab == "regular-add" {
+		data.RegularCovers = regularCovers
+		data.SelectedCover = regularCoverFor(data.SelectedCover).ID
+	}
 	if err := a.tmpl.Execute(w, data); err != nil {
 		http.Error(w, "template render failed", http.StatusInternalServerError)
 	}
@@ -120,12 +124,9 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 	}
 	for _, list := range regularLists {
 		data.RegularLists = append(data.RegularLists, regularListCard{
-			ID:            list.ID,
-			Name:          list.Name,
-			Items:         list.Items,
-			PushPath:      "/api/push/regular/" + list.ID,
-			DeletePath:    "/api/regular-lists/" + list.ID + "/delete",
-			SaveItemsPath: "/api/regular-lists/" + list.ID + "/items/save",
+			ID:        list.ID,
+			Name:      list.Name,
+			CoverPath: regularCoverFor(list.Cover).Path,
 		})
 	}
 
@@ -139,18 +140,35 @@ func (a *App) createRegularListHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := strings.TrimSpace(r.FormValue("name"))
+	coverID := strings.TrimSpace(r.FormValue("cover"))
+	cover := regularCoverFor(coverID)
+	saveError := func(message string) {
+		if currentTab(r) != "regular-add" {
+			a.redirectError(w, r, message)
+			return
+		}
+		a.renderIndex(w, indexData{
+			ActiveTab: "regular-add", Error: message, PrefillName: name,
+			regularCoverPicker: regularCoverPicker{SelectedCover: cover.ID},
+			PrefillRows:        prefillIngredientRows(r.Form["regular_ingredient_name[]"], r.Form["regular_ingredient_measurement[]"]),
+		})
+	}
 	if name == "" {
-		a.redirectError(w, r, "regular list name is required")
+		saveError("regular list name is required")
 		return
 	}
 	items := parseIngredientFieldsFromPrefix(r, "regular_")
 	if len(items) == 0 {
-		a.redirectError(w, r, "at least one item is required")
+		saveError("at least one item is required")
+		return
+	}
+	if coverID != "" && coverID != cover.ID {
+		saveError("choose one of the available cover images")
 		return
 	}
 
-	if err := a.createRegularList(r.Context(), name, items); err != nil {
-		a.redirectError(w, r, "failed to save regular list")
+	if err := a.createRegularList(r.Context(), RegularList{Name: name, Items: items, Cover: cover.ID}); err != nil {
+		saveError("failed to save regular list")
 		return
 	}
 	a.redirectNotice(w, r, "regular list added")
@@ -181,21 +199,31 @@ func (a *App) saveRegularItemsHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	detailPath := "/regular-lists/" + url.PathEscape(listID)
 	if err := r.ParseForm(); err != nil {
-		a.redirectError(w, r, "invalid item form")
+		redirectResult(w, r, detailPath, "error", "invalid item form")
 		return
 	}
 
 	items := parseIngredientTextFields(r.Form["item_text[]"])
 	if len(items) == 0 {
-		a.redirectError(w, r, "at least one item is required")
+		redirectResult(w, r, detailPath, "error", "at least one item is required")
 		return
 	}
-	if err := a.updateRegularListItems(r.Context(), listID, items); err != nil {
-		a.redirectError(w, r, "failed to save regular list items")
+	coverID := strings.TrimSpace(r.PostForm.Get("cover"))
+	if coverID != "" && regularCoverFor(coverID).ID != coverID {
+		redirectResult(w, r, detailPath, "error", "choose one of the available cover images")
 		return
 	}
-	a.redirectNotice(w, r, "regular list items saved")
+	if err := a.updateRegularList(r.Context(), listID, items, coverID); err != nil {
+		redirectResult(w, r, detailPath, "error", "failed to save regular list items")
+		return
+	}
+	notice := "regular list items saved"
+	if coverID != "" {
+		notice = "regular list saved"
+	}
+	redirectResult(w, r, detailPath, "notice", notice)
 }
 
 func (a *App) pushRegularListHandler(w http.ResponseWriter, r *http.Request) {
@@ -204,28 +232,29 @@ func (a *App) pushRegularListHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	detailPath := "/regular-lists/" + url.PathEscape(listID)
 	if err := r.ParseForm(); err != nil {
-		a.redirectError(w, r, "invalid push request")
+		redirectResult(w, r, detailPath, "error", "invalid push request")
 		return
 	}
 
 	selectionMode := strings.TrimSpace(r.FormValue("selection_mode")) == "1"
 	selectedIndexes, err := parseSelectedIngredientIndexes(r.Form["item_idx[]"])
 	if err != nil {
-		a.redirectError(w, r, "invalid item selection")
+		redirectResult(w, r, detailPath, "error", "invalid item selection")
 		return
 	}
 
 	if err := a.PushRegularListToTodoist(r.Context(), listID, selectedIndexes, selectionMode); err != nil {
-		a.redirectError(w, r, err.Error())
+		redirectResult(w, r, detailPath, "error", err.Error())
 		return
 	}
-	a.redirectNotice(w, r, "items sent to Todoist")
+	redirectResult(w, r, detailPath, "notice", "items sent to Todoist")
 }
 
 func currentTab(r *http.Request) string {
 	switch tab := strings.TrimSpace(r.URL.Query().Get("tab")); tab {
-	case "regular", "import", "add":
+	case "regular", "regular-add", "import", "add":
 		return tab
 	default:
 		return "recipes"
@@ -258,14 +287,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 			ActiveTab: tab, Error: message, ReviewImport: tab == "import", ImportURL: sourceURL,
 			PrefillName: name, PrefillSourceURL: sourceURL, PrefillImageURL: importedImageURL, PrefillMethod: method,
 		}
-		measurements := r.Form["ingredient_measurement[]"]
-		for i, ingredient := range r.Form["ingredient_name[]"] {
-			row := prefillRow{Name: ingredient}
-			if i < len(measurements) {
-				row.Measurement = measurements[i]
-			}
-			data.PrefillRows = append(data.PrefillRows, row)
-		}
+		data.PrefillRows = prefillIngredientRows(r.Form["ingredient_name[]"], r.Form["ingredient_measurement[]"])
 		a.renderIndex(w, data)
 	}
 	if sourceURL != "" {
@@ -367,23 +389,24 @@ func (a *App) pushHandler(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	detailPath := "/recipes/" + url.PathEscape(recipeID)
 	if err := r.ParseForm(); err != nil {
-		a.redirectError(w, r, "invalid push request")
+		redirectResult(w, r, detailPath, "error", "invalid push request")
 		return
 	}
 
 	selectionMode := strings.TrimSpace(r.FormValue("selection_mode")) == "1"
 	selectedIndexes, err := parseSelectedIngredientIndexes(r.Form["ingredient_idx[]"])
 	if err != nil {
-		a.redirectError(w, r, "invalid ingredient selection")
+		redirectResult(w, r, detailPath, "error", "invalid ingredient selection")
 		return
 	}
 
 	if err := a.PushToTodoist(r.Context(), recipeID, selectedIndexes, selectionMode); err != nil {
-		a.redirectError(w, r, err.Error())
+		redirectResult(w, r, detailPath, "error", err.Error())
 		return
 	}
-	a.redirectNotice(w, r, "ingredients sent to Todoist")
+	redirectResult(w, r, detailPath, "notice", "ingredients sent to Todoist")
 }
 
 func (a *App) deleteRecipeHandler(w http.ResponseWriter, r *http.Request) {
@@ -672,8 +695,52 @@ func (a *App) recipePageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.renderDetail(w, "recipe.html", struct {
+		Recipe
+		pageStatus
+	}{recipe, detailStatus(r)})
+}
+
+func (a *App) regularListPageHandler(w http.ResponseWriter, r *http.Request) {
+	list, err := a.getRegularListByID(r.Context(), r.PathValue("id"))
+	if errors.Is(err, db.ErrRegularListNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load regular list", http.StatusInternalServerError)
+		return
+	}
+
+	cover := regularCoverFor(list.Cover)
+	a.renderDetail(w, "regular-list.html", struct {
+		RegularList
+		pageStatus
+		regularCoverPicker
+		CoverPath string
+		Editing   bool
+	}{
+		RegularList:        list,
+		pageStatus:         detailStatus(r),
+		regularCoverPicker: regularCoverPicker{RegularCovers: regularCovers, SelectedCover: cover.ID},
+		CoverPath:          cover.Path,
+		Editing:            r.URL.Query().Get("edit") == "1",
+	})
+}
+
+type pageStatus struct {
+	Error  string
+	Notice string
+}
+
+func detailStatus(r *http.Request) pageStatus {
+	query := r.URL.Query()
+	return pageStatus{Error: query.Get("error"), Notice: query.Get("notice")}
+}
+
+func (a *App) renderDetail(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := a.tmpl.ExecuteTemplate(w, "recipe.html", recipe); err != nil {
+	if err := a.tmpl.ExecuteTemplate(w, name, data); err != nil {
 		http.Error(w, "template render failed", http.StatusInternalServerError)
 	}
 }
