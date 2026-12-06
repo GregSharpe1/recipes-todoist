@@ -65,26 +65,48 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		return response.Body.String()
 	}
 	const source = "https://example.com/with-method"
-	assertContainsInOrder(t, importRecipe(source), "Published servings retained.", `id="method-builder"`, "Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
+	dashboard := request(httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
+	if strings.Contains(dashboard, `action="/api/import"`) {
+		t.Fatal("dashboard must not contain the import form")
+	}
+	importTab := request(httptest.NewRequest(http.MethodGet, "/?tab=import", nil)).Body.String()
+	assertContainsInOrder(t, importTab, `href="/?tab=import" aria-current="page"`, `action="/api/import"`)
+	if strings.Contains(importTab, `action="/api/recipes`) {
+		t.Fatal("import tab must wait for an import before showing the review form")
+	}
+	assertContainsInOrder(t, importRecipe(""), "import URL is required", `href="/?tab=import" aria-current="page"`, `action="/api/import"`)
+	assertContainsInOrder(t, importRecipe(source), "Published servings retained.", `action="/api/recipes?tab=import"`,
+		`id="method-builder"`, "Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
 	assertContainsInOrder(t, importRecipe("https://example.com/without-method"),
 		"Published servings retained.", "No method was imported; add it manually if needed.", `placeholder="Method step"></textarea>`)
 
-	body := new(bytes.Buffer)
-	form := multipart.NewWriter(body)
-	for _, field := range [][2]string{
-		{"name", "Example dish"}, {"source_url", source}, {"ingredient_name[]", "1 onion"},
-		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."},
-	} {
-		if err := form.WriteField(field[0], field[1]); err != nil {
+	submit := func(fields ...[2]string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := new(bytes.Buffer)
+		form := multipart.NewWriter(body)
+		for _, field := range fields {
+			if err := form.WriteField(field[0], field[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := form.Close(); err != nil {
 			t.Fatal(err)
 		}
+		req := httptest.NewRequest(http.MethodPost, "/api/recipes?tab=import", body)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		return request(req)
 	}
-	if err := form.Close(); err != nil {
-		t.Fatal(err)
+	failed := submit([2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
+		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."})
+	assertContainsInOrder(t, failed.Body.String(), "recipe name is required", `href="/?tab=import" aria-current="page"`,
+		`action="/api/recipes?tab=import"`, `aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
+		"Slice finely.</textarea>")
+
+	fields := [][2]string{
+		{"name", "Example dish"}, {"source_url", source}, {"ingredient_name[]", "1 onion"},
+		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."},
 	}
-	req := httptest.NewRequest(http.MethodPost, "/api/recipes", body)
-	req.Header.Set("Content-Type", form.FormDataContentType())
-	if response := request(req); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
+	if response := submit(fields...); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
 		t.Fatalf("save = %d, %q", response.Code, response.Header().Get("Location"))
 	}
 	recipes, err := app.listRecipes(context.Background())
@@ -104,7 +126,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		`href="`+source+`">Open Original</a>`, "<h1>Example dish</h1>", `src="/uploads/example.jpg"`,
 		"<li>1 onion</li>", "<li>Slice finely.</li>", "<li>Fry &amp; serve.</li>")
 
-	dashboard := request(httptest.NewRequest(http.MethodGet, "/?edit="+id, nil)).Body.String()
+	dashboard = request(httptest.NewRequest(http.MethodGet, "/?edit="+id, nil)).Body.String()
 	assertContainsInOrder(t, dashboard, `href="/recipes/`+id+`">View Recipe</a>`, "</article>",
 		`id="edit-modal-`+id+`" data-recipe-edit-modal`, "Slice finely.", "Fry &amp; serve.")
 	_, card, _ := strings.Cut(dashboard, `<article class="card">`)

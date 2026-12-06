@@ -17,30 +17,43 @@ import (
 )
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
-	data, err := a.buildIndexData(r.Context())
-	if err != nil {
-		http.Error(w, "failed to load recipes", http.StatusInternalServerError)
-		return
+	tab := currentTab(r)
+	var data indexData
+	if tab != "import" {
+		var err error
+		data, err = a.buildIndexData(r.Context())
+		if err != nil {
+			http.Error(w, "failed to load recipes", http.StatusInternalServerError)
+			return
+		}
 	}
 
-	data.ActiveTab = currentTab(r)
+	data.ActiveTab = tab
 	data.Error = r.URL.Query().Get("error")
 	data.Notice = r.URL.Query().Get("notice")
 
+	a.renderIndex(w, data)
+}
+
+func (a *App) renderIndex(w http.ResponseWriter, data indexData) {
 	if err := a.tmpl.Execute(w, data); err != nil {
 		http.Error(w, "template render failed", http.StatusInternalServerError)
 	}
 }
 
 func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
+	data := indexData{ActiveTab: "import"}
 	if err := r.ParseForm(); err != nil {
-		a.renderIndexWithMessages(w, r, "invalid import form", "", nil, "", nil)
+		data.Error = "invalid import form"
+		a.renderIndex(w, data)
 		return
 	}
 
 	importURL := strings.TrimSpace(r.FormValue("import_url"))
+	data.ImportURL = importURL
 	if importURL == "" {
-		a.renderIndexWithMessages(w, r, "import URL is required", "", nil, "", nil)
+		data.Error = "import URL is required"
+		a.renderIndex(w, data)
 		return
 	}
 
@@ -55,13 +68,24 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, importers.ErrParseFailed):
 			msg = "could not extract ingredients from this recipe page"
 		}
-		a.renderIndexWithMessages(w, r, msg, "", nil, importURL, nil)
+		data.Error = msg
+		a.renderIndex(w, data)
 		return
 	}
-	imported.ImageURL = resolveImportedImageURL(imported.SourceURL, imported.ImageURL)
-
-	notice := "recipe imported from " + imported.SourceName + " - review and save"
-	a.renderIndexWithMessages(w, r, "", notice, imported.Warnings, imported.SourceURL, &imported)
+	data.Notice = "recipe imported from " + imported.SourceName + " - review and save"
+	data.Warnings = imported.Warnings
+	data.ReviewImport = true
+	data.PrefillName = imported.Name
+	data.PrefillMethod = imported.Method
+	data.PrefillSourceURL = imported.SourceURL
+	data.PrefillImageURL = resolveImportedImageURL(imported.SourceURL, imported.ImageURL)
+	for _, ingredient := range imported.Ingredients {
+		name, measurement := splitIngredientForPrefill(ingredient)
+		if strings.TrimSpace(name) != "" {
+			data.PrefillRows = append(data.PrefillRows, prefillRow{Name: name, Measurement: measurement})
+		}
+	}
+	a.renderIndex(w, data)
 }
 
 func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
@@ -108,39 +132,6 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 	}
 
 	return data, nil
-}
-
-func (a *App) renderIndexWithMessages(w http.ResponseWriter, r *http.Request, errMsg, notice string, warnings []string, importURL string, imported *importers.ImportedRecipe) {
-	data, err := a.buildIndexData(r.Context())
-	if err != nil {
-		http.Error(w, "failed to load recipes", http.StatusInternalServerError)
-		return
-	}
-
-	data.Error = errMsg
-	data.Notice = notice
-	data.Warnings = warnings
-	data.ImportURL = importURL
-	data.ActiveTab = currentTab(r)
-	if imported != nil {
-		data.PrefillName = imported.Name
-		data.PrefillIngredients = imported.Ingredients
-		data.PrefillMethod = imported.Method
-		data.PrefillSourceURL = imported.SourceURL
-		data.PrefillImageURL = imported.ImageURL
-		data.PrefillRows = make([]prefillRow, 0, len(imported.Ingredients))
-		for _, ingredient := range imported.Ingredients {
-			name, measurement := splitIngredientForPrefill(ingredient)
-			if strings.TrimSpace(name) == "" {
-				continue
-			}
-			data.PrefillRows = append(data.PrefillRows, prefillRow{Name: name, Measurement: measurement})
-		}
-	}
-
-	if err := a.tmpl.Execute(w, data); err != nil {
-		http.Error(w, "template render failed", http.StatusInternalServerError)
-	}
 }
 
 func (a *App) createRegularListHandler(w http.ResponseWriter, r *http.Request) {
@@ -235,15 +226,20 @@ func (a *App) pushRegularListHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func currentTab(r *http.Request) string {
-	tab := strings.TrimSpace(r.URL.Query().Get("tab"))
-	if tab == "regular" {
-		return "regular"
+	switch tab := strings.TrimSpace(r.URL.Query().Get("tab")); tab {
+	case "regular", "import":
+		return tab
+	default:
+		return "recipes"
 	}
-	return "recipes"
 }
 
 func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		if currentTab(r) == "import" {
+			a.renderIndex(w, indexData{ActiveTab: "import", Error: "invalid multipart form"})
+			return
+		}
 		a.redirectError(w, r, "invalid multipart form")
 		return
 	}
@@ -251,28 +247,48 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	sourceURL := strings.TrimSpace(r.FormValue("source_url"))
 	importedImageURL := strings.TrimSpace(r.FormValue("imported_image_url"))
+	method := parseMethodFields(r.Form["method_step[]"])
+	saveError := func(message string) {
+		if currentTab(r) != "import" {
+			a.redirectError(w, r, message)
+			return
+		}
+
+		data := indexData{
+			ActiveTab: "import", Error: message, ReviewImport: true, ImportURL: sourceURL,
+			PrefillName: name, PrefillSourceURL: sourceURL, PrefillImageURL: importedImageURL, PrefillMethod: method,
+		}
+		measurements := r.Form["ingredient_measurement[]"]
+		for i, ingredient := range r.Form["ingredient_name[]"] {
+			row := prefillRow{Name: ingredient}
+			if i < len(measurements) {
+				row.Measurement = measurements[i]
+			}
+			data.PrefillRows = append(data.PrefillRows, row)
+		}
+		a.renderIndex(w, data)
+	}
 	if sourceURL != "" {
 		u, err := url.Parse(sourceURL)
 		if err != nil || u.Scheme == "" || u.Host == "" {
-			a.redirectError(w, r, "source URL must be a valid absolute URL")
+			saveError("source URL must be a valid absolute URL")
 			return
 		}
 	}
 	if importedImageURL != "" {
 		u, err := url.Parse(importedImageURL)
 		if err != nil || u.Scheme == "" || u.Host == "" {
-			a.redirectError(w, r, "imported image URL must be a valid absolute URL")
+			saveError("imported image URL must be a valid absolute URL")
 			return
 		}
 	}
 	ingredients := parseIngredientFields(r)
-	method := parseMethodFields(r.Form["method_step[]"])
 	if name == "" {
-		a.redirectError(w, r, "recipe name is required")
+		saveError("recipe name is required")
 		return
 	}
 	if len(ingredients) == 0 {
-		a.redirectError(w, r, "at least one ingredient is required")
+		saveError("at least one ingredient is required")
 		return
 	}
 
@@ -280,13 +296,13 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	file, header, err := r.FormFile("photo")
 	if err != nil {
 		if !errors.Is(err, http.ErrMissingFile) {
-			a.redirectError(w, r, "failed to read uploaded image")
+			saveError("failed to read uploaded image")
 			return
 		}
 		if importedImageURL != "" {
 			imgPath, err = a.saveImportedImage(importedImageURL)
 			if err != nil {
-				a.redirectError(w, r, "failed to fetch imported image")
+				saveError("failed to fetch imported image")
 				return
 			}
 		}
@@ -294,7 +310,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		defer file.Close()
 		imgPath, err = a.saveUploadedFile(file, header)
 		if err != nil {
-			a.redirectError(w, r, "failed to save image")
+			saveError("failed to save image")
 			return
 		}
 	}
@@ -312,14 +328,14 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 
 	inserted, err := a.insertRecipe(r.Context(), recipe)
 	if err != nil {
-		a.redirectError(w, r, "failed to save recipe")
+		saveError("failed to save recipe")
 		return
 	}
 	if !inserted {
 		recipe.ID = fmt.Sprintf("%s_%d", recipeID, time.Now().UnixNano())
 		inserted, err = a.insertRecipe(r.Context(), recipe)
 		if err != nil || !inserted {
-			a.redirectError(w, r, "failed to save recipe")
+			saveError("failed to save recipe")
 			return
 		}
 	}
