@@ -39,7 +39,7 @@ func Run() error {
 
 	app := &App{
 		uploadDir:   "uploads",
-		tmpl:        template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html", "templates/qr.html")),
+		tmpl:        template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html", "templates/regular-list.html", "templates/regular-cover-picker.html", "templates/qr.html")),
 		httpClient:  http.DefaultClient,
 		baseURL:     resolveBaseURL(*baseURLFlag, *localIPFlag, *addrFlag),
 		projectID:   resolveTodoistProjectID(*todoistProjectFlag),
@@ -92,6 +92,7 @@ func (app *App) routes() *http.ServeMux {
 	mux.Handle("POST /api/push/regular/{id}", http.HandlerFunc(app.pushRegularListHandler))
 	mux.Handle("GET /scan/{id}", http.HandlerFunc(app.scanHandler))
 	mux.Handle("GET /recipes/{id}", http.HandlerFunc(app.recipePageHandler))
+	mux.Handle("GET /regular-lists/{id}", http.HandlerFunc(app.regularListPageHandler))
 	mux.Handle("GET /recipes/{id}/qr", http.HandlerFunc(app.qrPageHandler))
 	mux.Handle("GET /qr/{id}", http.HandlerFunc(app.qrHandler))
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))

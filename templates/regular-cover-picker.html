@@ -1,0 +1,14 @@
+{{define "regular-cover-picker"}}
+<fieldset class="cover-picker">
+  <legend>Cover image</legend>
+  <div class="cover-options">
+    {{range .RegularCovers}}
+    <label class="cover-option">
+      <img src="{{.Path}}" alt="">
+      <input type="radio" name="cover" value="{{.ID}}"{{if eq $.SelectedCover .ID}} checked{{end}}>
+      <span>{{.Name}}</span>
+    </label>
+    {{end}}
+  </div>
+</fieldset>
+{{end}}

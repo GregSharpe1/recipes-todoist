@@ -34,6 +34,55 @@ a { color: var(--primary); }
   outline-offset: 3px;
 }
 
+.cover-picker {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cover-picker legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cover-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  gap: 0.6rem;
+}
+
+.cover-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cover-option img {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.4rem;
+}
+
+.cover-option input { margin: 0 0 0 0.15rem; accent-color: var(--primary); }
+.cover-option:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); color: var(--ink); }
+.cover-option:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+
 .site-bar {
   background: var(--surface);
   border-bottom: 1px solid var(--line);

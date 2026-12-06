@@ -21,6 +21,7 @@ type RegularList struct {
 	ID    string
 	Name  string
 	Items []string
+	Cover string
 }
 
 func (r *Repository) ListRecipes(ctx context.Context) ([]Recipe, error) {
@@ -306,7 +307,7 @@ func normalizeMethod(method []string) []string {
 
 func (r *Repository) ListRegularLists(ctx context.Context) ([]RegularList, error) {
 	const q = `
-SELECT id, name, items_json
+SELECT id, name, items_json, cover
 FROM regular_lists
 WHERE deleted_at IS NULL
 ORDER BY created_at DESC, id DESC`
@@ -321,7 +322,7 @@ ORDER BY created_at DESC, id DESC`
 	for rows.Next() {
 		var list RegularList
 		var rawItems []byte
-		if err := rows.Scan(&list.ID, &list.Name, &rawItems); err != nil {
+		if err := rows.Scan(&list.ID, &list.Name, &rawItems, &list.Cover); err != nil {
 			return nil, err
 		}
 		items, err := decodeIngredients(rawItems)
@@ -338,17 +339,19 @@ ORDER BY created_at DESC, id DESC`
 	return lists, nil
 }
 
+var ErrRegularListNotFound = errors.New("regular list not found")
+
 func (r *Repository) GetRegularListByID(ctx context.Context, id string) (RegularList, error) {
 	const q = `
-SELECT id, name, items_json
+SELECT id, name, items_json, cover
 FROM regular_lists
 WHERE id = $1 AND deleted_at IS NULL`
 
 	var list RegularList
 	var rawItems []byte
-	err := r.db.QueryRowContext(ctx, q, id).Scan(&list.ID, &list.Name, &rawItems)
+	err := r.db.QueryRowContext(ctx, q, id).Scan(&list.ID, &list.Name, &rawItems, &list.Cover)
 	if errors.Is(err, sql.ErrNoRows) {
-		return RegularList{}, errors.New("regular list not found")
+		return RegularList{}, ErrRegularListNotFound
 	}
 	if err != nil {
 		return RegularList{}, err
@@ -368,11 +371,11 @@ func (r *Repository) InsertRegularList(ctx context.Context, list RegularList) (b
 	}
 
 	const q = `
-INSERT INTO regular_lists (id, name, items_json)
-VALUES ($1, $2, $3)
+INSERT INTO regular_lists (id, name, items_json, cover)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (id) DO NOTHING`
 
-	result, err := r.db.ExecContext(ctx, q, list.ID, list.Name, rawItems)
+	result, err := r.db.ExecContext(ctx, q, list.ID, list.Name, rawItems, list.Cover)
 	if err != nil {
 		return false, err
 	}
@@ -400,7 +403,7 @@ WHERE id = $1 AND deleted_at IS NULL`
 	return rows == 1, nil
 }
 
-func (r *Repository) UpdateRegularListItems(ctx context.Context, id string, items []string) error {
+func (r *Repository) UpdateRegularList(ctx context.Context, id string, items []string, cover string) error {
 	rawItems, err := json.Marshal(normalizeIngredientStrings(items))
 	if err != nil {
 		return err
@@ -408,10 +411,10 @@ func (r *Repository) UpdateRegularListItems(ctx context.Context, id string, item
 
 	const q = `
 UPDATE regular_lists
-SET items_json = $2
+SET items_json = $2, cover = COALESCE(NULLIF($3, ''), cover)
 WHERE id = $1 AND deleted_at IS NULL`
 
-	result, err := r.db.ExecContext(ctx, q, id, rawItems)
+	result, err := r.db.ExecContext(ctx, q, id, rawItems, cover)
 	if err != nil {
 		return err
 	}
@@ -420,7 +423,7 @@ WHERE id = $1 AND deleted_at IS NULL`
 		return err
 	}
 	if rows == 0 {
-		return errors.New("regular list not found")
+		return ErrRegularListNotFound
 	}
 	return nil
 }

@@ -30,12 +30,9 @@ type recipeCard struct {
 }
 
 type regularListCard struct {
-	ID            string
-	Name          string
-	Items         []string
-	PushPath      string
-	DeletePath    string
-	SaveItemsPath string
+	ID        string
+	Name      string
+	CoverPath string
 }
 
 type indexData struct {
@@ -52,6 +49,7 @@ type indexData struct {
 	PrefillSourceURL string
 	PrefillImageURL  string
 	ImportURL        string
+	regularCoverPicker
 }
 
 type prefillRow struct {

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Name}} · Regular Items</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="/static/detail.css">
+  {{if .Editing}}<script src="/static/edit-list.js" defer></script>{{end}}
+</head>
+<body>
+  <header class="site-bar">
+    <div class="site-bar-inner">
+      <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Recipes &amp; Shopping</a>
+      <a class="back-link" href="/?tab=regular">Back to regular items</a>
+    </div>
+  </header>
+  <main class="container">
+    <header class="detail-hero{{if not .Editing}} has-photo{{end}}">
+      <div class="detail-heading">
+        <p class="eyebrow">Regular Items</p>
+        <h1 class="display-title">{{.Name}}</h1>
+        {{if not .Editing}}
+        <div class="detail-actions" role="group" aria-label="Regular list actions">
+          {{if .Items}}<button class="button" type="submit" form="todoist-items">Add to Todoist</button>{{end}}
+          <a href="/regular-lists/{{.ID}}?edit=1">Edit</a>
+          <form method="post" action="/api/regular-lists/{{.ID}}/delete?tab=regular" onsubmit="return confirm('Are you sure you want to remove this regular list?');">
+            <button class="remove-action" type="submit">Remove</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+      {{if not .Editing}}<img class="detail-photo" src="{{.CoverPath}}" alt="">{{end}}
+    </header>
+    {{if .Error}}<p class="detail-feedback error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Notice}}<p class="detail-feedback" role="status">{{.Notice}}</p>{{end}}
+    <div class="detail-content">
+      <section aria-labelledby="shopping-list">
+        {{if .Editing}}
+        <h2 id="shopping-list">Edit shopping list</h2>
+        <form class="detail-edit" data-edit-list-form data-input-name="item_text[]" data-input-label="Item" method="post" action="/api/regular-lists/{{.ID}}/items/save?view=edit">
+          <ul class="ingredient-edit-list" data-edit-list>
+            {{range .Items}}
+            <li class="ingredient-edit-item">
+              <div class="ingredient-edit-row">
+                <input type="text" name="item_text[]" aria-label="Item" value="{{.}}">
+                <button class="secondary btn-small edit-row-remove" type="button">Remove</button>
+              </div>
+            </li>
+            {{else}}
+            <li class="ingredient-edit-item">
+              <div class="ingredient-edit-row">
+                <input type="text" name="item_text[]" aria-label="Item" required>
+                <button class="secondary btn-small edit-row-remove" type="button" disabled>Remove</button>
+              </div>
+            </li>
+            {{end}}
+          </ul>
+          <button type="button" class="secondary edit-row-add">Add item</button>
+          {{template "regular-cover-picker" .}}
+          <div class="detail-edit-actions">
+            <a href="/regular-lists/{{.ID}}">Cancel</a>
+            <button type="submit">Save Changes</button>
+          </div>
+        </form>
+        {{else}}
+        <h2 id="shopping-list">Shopping list</h2>
+        {{if .Items}}
+        <p>Select the items you want to send to Todoist.</p>
+        <form id="todoist-items" method="post" action="/api/push/regular/{{.ID}}?view=detail">
+          <input type="hidden" name="selection_mode" value="1">
+          <ul class="shopping-checklist" role="list">
+            {{range $index, $item := .Items}}
+            <li><label><input type="checkbox" name="item_idx[]" value="{{$index}}" checked> <span>{{$item}}</span></label></li>
+            {{end}}
+          </ul>
+        </form>
+        {{else}}
+        <p>No items recorded</p>
+        {{end}}
+        {{end}}
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -41,7 +41,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if err := db.EnsureSchema(context.Background(), database); err != nil {
 		t.Fatal(err)
 	}
-	tmpl := template.Must(template.ParseFiles("../../templates/index.html", "../../templates/recipe.html", "../../templates/qr.html"))
+	tmpl := template.Must(template.ParseFiles("../../templates/index.html", "../../templates/recipe.html", "../../templates/regular-list.html", "../../templates/regular-cover-picker.html", "../../templates/qr.html"))
 	app := &App{
 		tmpl: tmpl, repo: db.NewRepository(database),
 		importerRegistry: importers.NewRegistry(reviewTestImporter{}),
@@ -128,10 +128,14 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("recipe page status = %d", page.Code)
 	}
-	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `href="/?edit=`+id+`">Edit</a>`,
-		`href="`+source+`">Open Original</a>`, `href="/recipes/`+id+`/qr"`, `>Show QR Code</a>`,
+	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `form="todoist-ingredients">Add to Todoist</button>`,
+		`href="/?edit=`+id+`">Edit</a>`, `href="`+source+`">Open Original</a>`,
 		`action="/api/recipes/`+id+`/delete"`, `>Remove</button>`, `src="/uploads/example.jpg"`,
-		"<li>1 onion</li>", "<li>Slice finely.</li>", "<li>Fry &amp; serve.</li>")
+		`action="/api/push/`+id+`?view=detail"`, `name="ingredient_idx[]" value="0" checked> <span>1 onion</span>`,
+		"<li>Slice finely.</li>", "<li>Fry &amp; serve.</li>")
+	if strings.Contains(page.Body.String(), "Show QR Code") {
+		t.Fatal("recipe detail must not offer a QR code")
+	}
 	qrPage := request(httptest.NewRequest(http.MethodGet, "/recipes/"+id+"/qr", nil))
 	if qrPage.Code != http.StatusOK {
 		t.Fatalf("QR page status = %d", qrPage.Code)
@@ -143,9 +147,11 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		`id="edit-modal-`+id+`" data-recipe-edit-modal`, "Slice finely.", "Fry &amp; serve.")
 	_, card, _ := strings.Cut(dashboard, `<article class="card">`)
 	card, _, _ = strings.Cut(card, "</article>")
-	if strings.Count(card, "<a ") != 1 || strings.Count(card, "<button ") != 1 ||
+	assertContainsInOrder(t, card, `class="recipe-photo-link" href="/recipes/`+id+`"`, `src="/uploads/example.jpg"`,
+		`href="/recipes/`+id+`">Example dish</a>`, `>View Recipe</a>`)
+	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 1 ||
 		!strings.Contains(card, ">View Recipe</a>") || !strings.Contains(card, ">Add to Todoist</button>") {
-		t.Fatalf("expected only View Recipe and Add to Todoist on the card: %s", card)
+		t.Fatalf("expected linked photo and title, View Recipe and Add to Todoist on the card: %s", card)
 	}
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
@@ -156,7 +162,89 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		t.Fatalf("manual save = %d, %q", manualSave.Code, manualSave.Header().Get("Location"))
 	}
 	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, manualSave.Header().Get("Location"), nil)).Body.String(),
-		"recipe added", "<h3>Manual recipe</h3>")
+		"recipe added", `">Manual recipe</a></h3>`)
+
+	const listID = "staples"
+	inserted, err := app.insertRegularList(context.Background(), RegularList{
+		ID: listID, Name: "Cupboard Staples", Items: []string{"Tea & coffee", "Rice"},
+	})
+	if err != nil || !inserted {
+		t.Fatalf("insert regular list = %v, %v", inserted, err)
+	}
+	const listPath = "/regular-lists/" + listID
+	regular := request(httptest.NewRequest(http.MethodGet, "/?tab=regular", nil))
+	assertContainsInOrder(t, regular.Body.String(), `src="/static/regular-covers/groceries.svg"`, `href="`+listPath+`">Cupboard Staples</a>`)
+	markup, _, _ := strings.Cut(regular.Body.String(), "<script")
+	if strings.Contains(markup, "<button") {
+		t.Fatal("regular lists overview must not render any buttons")
+	}
+	listPage := request(httptest.NewRequest(http.MethodGet, listPath, nil))
+	if listPage.Code != http.StatusOK {
+		t.Fatalf("regular list page status = %d", listPage.Code)
+	}
+	assertContainsInOrder(t, listPage.Body.String(), `href="/?tab=regular">Back to regular items</a>`,
+		`class="display-title">Cupboard Staples</h1>`, `form="todoist-items">Add to Todoist</button>`,
+		`href="`+listPath+`?edit=1">Edit</a>`, `action="/api/regular-lists/staples/delete?tab=regular"`,
+		`action="/api/push/regular/staples?view=detail"`, "Tea &amp; coffee", "Rice")
+
+	t.Setenv("TODOIST_API_TOKEN", "")
+	for pushPath, detailPath := range map[string]string{
+		"/api/push/" + id:             "/recipes/" + id,
+		"/api/push/regular/" + listID: listPath,
+	} {
+		pushed := request(httptest.NewRequest(http.MethodPost, pushPath+"?view=detail", nil))
+		location := pushed.Header().Get("Location")
+		if pushed.Code != http.StatusSeeOther || location != detailPath+"?error=TODOIST_API_TOKEN+is+not+set" {
+			t.Fatalf("push from %s = %d, %q", detailPath, pushed.Code, location)
+		}
+		result := request(httptest.NewRequest(http.MethodGet, location, nil))
+		assertContainsInOrder(t, result.Body.String(), `role="alert">TODOIST_API_TOKEN is not set</p>`)
+	}
+
+	const saveItemsPath = "/api/regular-lists/" + listID + "/items/save?view=edit"
+	editPage := request(httptest.NewRequest(http.MethodGet, listPath+"?edit=1", nil))
+	assertContainsInOrder(t, editPage.Body.String(), "Edit shopping list", `action="`+saveItemsPath+`"`,
+		`value="Tea &amp; coffee"`, `value="Rice"`, `name="cover" value="groceries" checked`, `href="`+listPath+`">Cancel</a>`, "Save Changes")
+	saveItems := func(cover string, items ...string) *httptest.ResponseRecorder {
+		form := url.Values{"item_text[]": items}
+		if cover != "" {
+			form.Set("cover", cover)
+		}
+		req := httptest.NewRequest(http.MethodPost, saveItemsPath, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return request(req)
+	}
+	if response := saveItems("", ""); response.Code != http.StatusSeeOther ||
+		response.Header().Get("Location") != listPath+"?edit=1&error=at+least+one+item+is+required" {
+		t.Fatalf("invalid list edit = %d, %q", response.Code, response.Header().Get("Location"))
+	}
+	saved := saveItems("pantry", "Tea & coffee", "Rice")
+	location := saved.Header().Get("Location")
+	if saved.Code != http.StatusSeeOther || location != listPath+"?notice=regular+list+saved" {
+		t.Fatalf("cover edit = %d, %q", saved.Code, location)
+	}
+	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, location, nil)).Body.String(),
+		`class="detail-photo" src="/static/regular-covers/pantry.svg"`, "regular list saved", "Tea &amp; coffee", "Rice")
+	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, "/?tab=regular", nil)).Body.String(),
+		`src="/static/regular-covers/pantry.svg"`, `href="`+listPath+`">Cupboard Staples</a>`)
+
+	saved = saveItems("", "Pasta", "Rice")
+	location = saved.Header().Get("Location")
+	if saved.Code != http.StatusSeeOther || location != listPath+"?notice=regular+list+items+saved" {
+		t.Fatalf("list edit = %d, %q", saved.Code, location)
+	}
+	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, location, nil)).Body.String(),
+		`class="detail-photo" src="/static/regular-covers/pantry.svg"`, "regular list items saved", "Pasta", "Rice")
+
+	removed := request(httptest.NewRequest(http.MethodPost, "/api/regular-lists/"+listID+"/delete?tab=regular", nil))
+	if removed.Code != http.StatusSeeOther || removed.Header().Get("Location") != "/?notice=regular+list+archived&tab=regular" {
+		t.Fatalf("list archive = %d, %q", removed.Code, removed.Header().Get("Location"))
+	}
+	for _, path := range []string{listPath, "/regular-lists/missing"} {
+		if got := request(httptest.NewRequest(http.MethodGet, path, nil)).Code; got != http.StatusNotFound {
+			t.Errorf("status for %q = %d, want 404", path, got)
+		}
+	}
 }
 
 func TestRecipePageWithoutMethodAndForInactiveIDs(t *testing.T) {
