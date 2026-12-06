@@ -37,7 +37,7 @@ func TestSourceLabelForBBCFoodURL(t *testing.T) {
 	}
 }
 
-func TestBBCFoodImageHostAllowlist(t *testing.T) {
+func TestBBCImageHostAllowlist(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -46,6 +46,8 @@ func TestBBCFoodImageHostAllowlist(t *testing.T) {
 	}{
 		{host: "ichef.bbci.co.uk", allowed: true},
 		{host: "ichef.bbc.co.uk", allowed: true},
+		{host: "images.production.immediate.co.uk", allowed: true},
+		{host: "images.production.immediate.co.uk.evil.test", allowed: false},
 		{host: "ichef.bbci.co.uk.evil.test", allowed: false},
 		{host: "example.com", allowed: false},
 	}

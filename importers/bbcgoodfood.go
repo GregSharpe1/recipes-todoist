@@ -92,36 +92,39 @@ type bbcPostContent struct {
 			Note           string `json:"note"`
 		} `json:"ingredients"`
 	} `json:"ingredients"`
+	MethodSteps json.RawMessage `json:"methodSteps"`
 }
 
 func parseBBCGoodFoodHTML(html string, targetServings int) (ImportedRecipe, error) {
+	page, hasStructuredRecipe := parseJSONLDRecipes(html)
 	if parsed, ok := parseBBCPostContentJSON(html, targetServings); ok {
+		if len(page.Method) > 0 {
+			parsed.Method = page.Method
+		}
 		return parsed, nil
 	}
 
-	name, ingredients, yield, imageURL, ok := parseJSONLDRecipes(html)
-	if !ok {
+	if !hasStructuredRecipe {
 		return ImportedRecipe{}, fmt.Errorf("%w: no recipe data found", ErrParseFailed)
 	}
 
-	if name == "" {
-		name = parseH1(html)
+	if page.Name == "" {
+		page.Name = parseH1(html)
 	}
-	if name == "" {
-		name = "Imported BBC Good Food Recipe"
+	if page.Name == "" {
+		page.Name = "Imported BBC Good Food Recipe"
 	}
 
-	ingredients = normalizeIngredients(ingredients)
-	if len(ingredients) == 0 {
+	page.Ingredients = normalizeIngredients(page.Ingredients)
+	if len(page.Ingredients) == 0 {
 		return ImportedRecipe{}, fmt.Errorf("%w: no ingredients found", ErrParseFailed)
 	}
 
-	result := ImportedRecipe{Name: name, Ingredients: ingredients, ImageURL: imageURL}
-	if targetServings == 2 && !strings.Contains(strings.ToLower(yield), "2") {
-		result.Warnings = append(result.Warnings, "Could not confirm 2-person quantities; imported default ingredient amounts.")
+	if targetServings == 2 && !strings.Contains(strings.ToLower(page.yield), "2") {
+		page.Warnings = append(page.Warnings, "Could not confirm 2-person quantities; imported default ingredient amounts.")
 	}
 
-	return result, nil
+	return page.ImportedRecipe, nil
 }
 
 func parseBBCPostContentJSON(html string, targetServings int) (ImportedRecipe, bool) {
@@ -129,14 +132,16 @@ func parseBBCPostContentJSON(html string, targetServings int) (ImportedRecipe, b
 	if len(m) < 2 {
 		return ImportedRecipe{}, false
 	}
-	raw := strings.TrimSpace(htmlEntityDecode(m[1]))
+	raw := strings.TrimSpace(m[1])
 	if raw == "" {
 		return ImportedRecipe{}, false
 	}
 
 	var content bbcPostContent
 	if err := json.Unmarshal([]byte(raw), &content); err != nil {
-		return ImportedRecipe{}, false
+		if err := json.Unmarshal([]byte(htmlEntityDecode(raw)), &content); err != nil {
+			return ImportedRecipe{}, false
+		}
 	}
 
 	ingredients := make([]string, 0)
@@ -163,7 +168,10 @@ func parseBBCPostContentJSON(html string, targetServings int) (ImportedRecipe, b
 		name = "Imported BBC Good Food Recipe"
 	}
 
-	result := ImportedRecipe{Name: name, Ingredients: ingredients, ImageURL: strings.TrimSpace(content.Image.URL)}
+	result := ImportedRecipe{
+		Name: name, Ingredients: ingredients, ImageURL: strings.TrimSpace(content.Image.URL),
+		Method: bbcPostMethod(content.MethodSteps),
+	}
 	if targetServings == 2 {
 		servings := strings.ToLower(strings.TrimSpace(content.Servings))
 		if !strings.Contains(servings, "2") {
@@ -172,4 +180,35 @@ func parseBBCPostContentJSON(html string, targetServings int) (ImportedRecipe, b
 	}
 
 	return result, true
+}
+
+func bbcPostMethod(raw json.RawMessage) []string {
+	var steps []struct {
+		Type    string `json:"type"`
+		Content []struct {
+			Type string `json:"type"`
+			Data struct {
+				Value any `json:"value"`
+			} `json:"data"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(raw, &steps) != nil {
+		return nil
+	}
+	var method []string
+	for _, step := range steps {
+		if step.Type != "step" {
+			continue
+		}
+		var blocks []string
+		for _, block := range step.Content {
+			if block.Type == "html" {
+				if text, ok := block.Data.Value.(string); ok {
+					blocks = append(blocks, text)
+				}
+			}
+		}
+		method = append(method, extractMethod(strings.Join(blocks, " "))...)
+	}
+	return method
 }

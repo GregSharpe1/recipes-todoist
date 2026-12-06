@@ -13,6 +13,7 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 	"todoist-recipes/importers"
+	"todoist-recipes/internal/db"
 )
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +125,7 @@ func (a *App) renderIndexWithMessages(w http.ResponseWriter, r *http.Request, er
 	if imported != nil {
 		data.PrefillName = imported.Name
 		data.PrefillIngredients = imported.Ingredients
+		data.PrefillMethod = imported.Method
 		data.PrefillSourceURL = imported.SourceURL
 		data.PrefillImageURL = imported.ImageURL
 		data.PrefillRows = make([]prefillRow, 0, len(imported.Ingredients))
@@ -643,6 +645,23 @@ func (a *App) qrHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(png)
 }
 
+func (a *App) recipePageHandler(w http.ResponseWriter, r *http.Request) {
+	recipe, err := a.getRecipeByID(r.Context(), r.PathValue("id"))
+	if errors.Is(err, db.ErrRecipeNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load recipe", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := a.tmpl.ExecuteTemplate(w, "recipe.html", recipe); err != nil {
+		http.Error(w, "template render failed", http.StatusInternalServerError)
+	}
+}
+
 func (a *App) qrPageHandler(w http.ResponseWriter, r *http.Request) {
 	recipeID := r.PathValue("id")
 	if recipeID == "" {
@@ -652,7 +671,7 @@ func (a *App) qrPageHandler(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := a.getRecipeByID(r.Context(), recipeID)
 	if err != nil {
-		if err.Error() == "recipe not found" {
+		if errors.Is(err, db.ErrRecipeNotFound) {
 			http.NotFound(w, r)
 			return
 		}
