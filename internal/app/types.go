@@ -65,6 +65,7 @@ type App struct {
 	httpClient       *http.Client
 	baseURL          string
 	projectID        string
+	sectionName      string
 	apiBaseURL       string
 	repo             *db.Repository
 	importerRegistry *importers.Registry

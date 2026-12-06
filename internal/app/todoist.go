@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 func (a *App) PushToTodoist(ctx context.Context, recipeID string, selectedIndexes []int, enforceSelection bool) error {
@@ -23,7 +25,7 @@ func (a *App) PushToTodoist(ctx context.Context, recipeID string, selectedIndexe
 	if err != nil {
 		return err
 	}
-	return a.pushNamedItems(token, recipe.Name, recipe.Ingredients, selectedIndexes, enforceSelection)
+	return a.pushNamedItems(ctx, token, recipe.Name, recipe.Ingredients, selectedIndexes, enforceSelection, a.sectionName)
 }
 
 func (a *App) PushRegularListToTodoist(ctx context.Context, listID string, selectedIndexes []int, enforceSelection bool) error {
@@ -36,10 +38,10 @@ func (a *App) PushRegularListToTodoist(ctx context.Context, listID string, selec
 	if err != nil {
 		return err
 	}
-	return a.pushNamedItems(token, list.Name, list.Items, selectedIndexes, enforceSelection)
+	return a.pushNamedItems(ctx, token, list.Name, list.Items, selectedIndexes, enforceSelection, "")
 }
 
-func (a *App) pushNamedItems(token, name string, items []string, selectedIndexes []int, enforceSelection bool) error {
+func (a *App) pushNamedItems(ctx context.Context, token, name string, items []string, selectedIndexes []int, enforceSelection bool, sectionName string) error {
 	if len(items) == 0 {
 		return errors.New("list has no items")
 	}
@@ -72,6 +74,14 @@ func (a *App) pushNamedItems(token, name string, items []string, selectedIndexes
 		return errors.New("select at least one ingredient")
 	}
 
+	mealCreated := false
+	if sectionName != "" && a.projectID != "" {
+		if sectionID := a.findTodoistSection(ctx, token, sectionName); sectionID != "" {
+			payload := map[string]string{"content": name, "project_id": a.projectID, "section_id": sectionID}
+			mealCreated = a.createTodoistTask(ctx, token, payload) == nil
+		}
+	}
+
 	var wg sync.WaitGroup
 	errCh := make(chan error, len(pushable))
 
@@ -80,7 +90,15 @@ func (a *App) pushNamedItems(token, name string, items []string, selectedIndexes
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := a.pushIngredient(token, name, ingredient); err != nil {
+			content := ingredient
+			if !mealCreated {
+				content = fmt.Sprintf("%s (%s)", ingredient, name)
+			}
+			payload := map[string]string{"content": content}
+			if a.projectID != "" {
+				payload["project_id"] = a.projectID
+			}
+			if err := a.createTodoistTask(ctx, token, payload); err != nil {
 				errCh <- err
 			}
 		}()
@@ -106,19 +124,58 @@ func (a *App) pushNamedItems(token, name string, items []string, selectedIndexes
 	return nil
 }
 
-func (a *App) pushIngredient(token, recipeName, ingredient string) error {
-	payload := map[string]string{
-		"content": fmt.Sprintf("%s (%s)", ingredient, recipeName),
+func (a *App) findTodoistSection(ctx context.Context, token, sectionName string) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	endpoint := strings.TrimRight(a.apiBaseURL, "/") + "/sections?"
+	query := url.Values{"project_id": {a.projectID}}
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+query.Encode(), nil)
+		if err != nil {
+			return ""
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := a.httpClient.Do(req)
+		if err != nil {
+			return ""
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return ""
+		}
+
+		var page struct {
+			Results []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"results"`
+			NextCursor string `json:"next_cursor"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		resp.Body.Close()
+		if err != nil {
+			return ""
+		}
+		for _, section := range page.Results {
+			if section.ID != "" && strings.EqualFold(strings.TrimSpace(section.Name), sectionName) {
+				return section.ID
+			}
+		}
+		if page.NextCursor == "" || page.NextCursor == query.Get("cursor") {
+			return ""
+		}
+		query.Set("cursor", page.NextCursor)
 	}
-	if a.projectID != "" {
-		payload["project_id"] = a.projectID
-	}
+}
+
+func (a *App) createTodoistTask(ctx context.Context, token string, payload map[string]string) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(a.apiBaseURL, "/")+"/tasks", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(a.apiBaseURL, "/")+"/tasks", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

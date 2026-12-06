@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"todoist-recipes/importers"
@@ -37,13 +38,14 @@ func Run() error {
 	}
 
 	app := &App{
-		uploadDir:  "uploads",
-		tmpl:       template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html", "templates/qr.html")),
-		httpClient: http.DefaultClient,
-		baseURL:    resolveBaseURL(*baseURLFlag, *localIPFlag, *addrFlag),
-		projectID:  resolveTodoistProjectID(*todoistProjectFlag),
-		apiBaseURL: resolveTodoistAPIBaseURL(),
-		repo:       db.NewRepository(dbConn),
+		uploadDir:   "uploads",
+		tmpl:        template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html", "templates/qr.html")),
+		httpClient:  http.DefaultClient,
+		baseURL:     resolveBaseURL(*baseURLFlag, *localIPFlag, *addrFlag),
+		projectID:   resolveTodoistProjectID(*todoistProjectFlag),
+		sectionName: strings.TrimSpace(os.Getenv("TODOIST_SECTION_NAME")),
+		apiBaseURL:  resolveTodoistAPIBaseURL(),
+		repo:        db.NewRepository(dbConn),
 		importerRegistry: importers.NewRegistry(
 			importers.NewGoustoImporter(http.DefaultClient),
 			importers.NewBBCGoodFoodImporter(http.DefaultClient),
