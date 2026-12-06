@@ -39,5 +39,9 @@ func (r *Registry) Import(ctx context.Context, req ImportRequest) (ImportedRecip
 	if req.TargetServings <= 0 {
 		req.TargetServings = 2
 	}
-	return importer.Import(ctx, req)
+	recipe, err := importer.Import(ctx, req)
+	if err == nil && len(recipe.Method) == 0 {
+		recipe.Warnings = append(recipe.Warnings, "No method was imported; add it manually if needed.")
+	}
+	return recipe, err
 }

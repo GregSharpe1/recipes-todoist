@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -47,5 +48,9 @@ func TestParseBBCGoodFoodHTML_WithSavedPageHTML(t *testing.T) {
 	}
 	if parsed.ImageURL == "" {
 		t.Fatalf("expected image URL to be parsed from fixture")
+	}
+	want := []string{"Heat the oil & soften the onion.", "Cover with pastry. Bake until golden."}
+	if !reflect.DeepEqual(parsed.Method, want) {
+		t.Fatalf("Method = %#v, want %#v", parsed.Method, want)
 	}
 }

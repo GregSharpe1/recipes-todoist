@@ -50,6 +50,7 @@ type indexData struct {
 	PrefillName        string
 	PrefillIngredients []string
 	PrefillRows        []prefillRow
+	PrefillMethod      []string
 	PrefillSourceURL   string
 	PrefillImageURL    string
 	ImportURL          string

@@ -16,6 +16,7 @@ type ImportRequest struct {
 type ImportedRecipe struct {
 	Name        string
 	Ingredients []string
+	Method      []string
 	ImageURL    string
 	SourceURL   string
 	SourceName  string

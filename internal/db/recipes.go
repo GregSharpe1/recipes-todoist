@@ -75,6 +75,8 @@ func (r *Repository) RecipeExists(ctx context.Context, id string) (bool, error) 
 	return true, nil
 }
 
+var ErrRecipeNotFound = errors.New("recipe not found")
+
 func (r *Repository) GetRecipeByID(ctx context.Context, id string) (Recipe, error) {
 	const q = `
 SELECT id, name, image_path, source_url, ingredients_json, method_json
@@ -86,7 +88,7 @@ WHERE id = $1 AND deleted_at IS NULL`
 	var rawMethod []byte
 	err := r.db.QueryRowContext(ctx, q, id).Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Recipe{}, errors.New("recipe not found")
+		return Recipe{}, ErrRecipeNotFound
 	}
 	if err != nil {
 		return Recipe{}, err

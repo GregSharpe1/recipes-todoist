@@ -136,7 +136,7 @@ func isAllowedImportImageHost(host string) bool {
 	switch host {
 	case "gousto.co.uk", "www.gousto.co.uk", "production-media.gousto.co.uk":
 		return true
-	case "bbcgoodfood.com", "www.bbcgoodfood.com", "images.immediate.co.uk":
+	case "bbcgoodfood.com", "www.bbcgoodfood.com", "images.immediate.co.uk", "images.production.immediate.co.uk":
 		return true
 	case "ichef.bbci.co.uk", "ichef.bbc.co.uk":
 		return true

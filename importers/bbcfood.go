@@ -92,37 +92,32 @@ func (b *BBCFoodImporter) fetchHTML(ctx context.Context, rawURL string) (string,
 }
 
 func parseBBCFoodHTML(html string, targetServings int) (ImportedRecipe, error) {
-	name, ingredients, yield, imageURL, ok := parseJSONLDRecipes(html)
+	page, ok := parseJSONLDRecipes(html)
 	if !ok {
 		return ImportedRecipe{}, fmt.Errorf("%w: no recipe data found", ErrParseFailed)
 	}
 
-	if name == "" {
-		name = parseH1(html)
+	if page.Name == "" {
+		page.Name = parseH1(html)
 	}
-	if name == "" {
-		name = "Imported BBC Food Recipe"
+	if page.Name == "" {
+		page.Name = "Imported BBC Food Recipe"
 	}
 
-	ingredients = normalizeIngredients(ingredients)
-	if len(ingredients) == 0 {
+	page.Ingredients = normalizeIngredients(page.Ingredients)
+	if len(page.Ingredients) == 0 {
 		return ImportedRecipe{}, fmt.Errorf("%w: no ingredients found", ErrParseFailed)
 	}
 
-	result := ImportedRecipe{
-		Name:        name,
-		Ingredients: ingredients,
-		ImageURL:    imageURL,
-	}
-	if targetServings > 0 && !bbcFoodYieldIncludes(yield, targetServings) {
-		publishedYield := cleanText(yield)
+	if targetServings > 0 && !bbcFoodYieldIncludes(page.yield, targetServings) {
+		publishedYield := cleanText(page.yield)
 		if publishedYield == "" {
-			result.Warnings = append(result.Warnings, "Imported published ingredient quantities; serving size could not be confirmed and amounts were not rescaled.")
+			page.Warnings = append(page.Warnings, "Imported published ingredient quantities; serving size could not be confirmed and amounts were not rescaled.")
 		} else {
-			result.Warnings = append(result.Warnings, fmt.Sprintf("Imported published quantities for %s; amounts were not rescaled.", publishedYield))
+			page.Warnings = append(page.Warnings, fmt.Sprintf("Imported published quantities for %s; amounts were not rescaled.", publishedYield))
 		}
 	}
-	return result, nil
+	return page.ImportedRecipe, nil
 }
 
 func bbcFoodYieldIncludes(yield string, targetServings int) bool {

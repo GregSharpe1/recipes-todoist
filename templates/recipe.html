@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Name}} · Recipes</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7faf9; color: #1f2937; font: 1rem/1.6 system-ui, sans-serif; }
+    main { max-width: 48rem; margin: auto; padding: clamp(1rem, 4vw, 2rem); overflow-wrap: anywhere; }
+    nav { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
+    a { color: #0f766e; }
+    nav a { padding-block: .5rem; }
+    .button { border-radius: .6rem; background: #0f766e; color: #fff; padding-inline: 1rem; text-decoration: none; }
+    h1 { line-height: 1.2; }
+    img { display: block; max-width: 100%; max-height: 26rem; object-fit: contain; border-radius: .75rem; }
+    section { margin-block: 1.25rem; padding: 1rem clamp(1rem, 4vw, 1.5rem); background: #fff; border: 1px solid #d1d5db; border-radius: .75rem; }
+    h2, section p, ul, ol { margin: 0; }
+    ul, ol { padding-inline-start: 1.5rem; margin-block-start: .5rem; }
+    ol li + li { margin-top: .75rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Recipe actions">
+      <a href="/">Back to recipes</a>
+      <a class="button" href="/?edit={{.ID}}">Edit</a>
+      {{if .SourceURL}}<a href="{{.SourceURL}}">Open Original</a>{{end}}
+    </nav>
+    <h1>{{.Name}}</h1>
+    {{if .ImagePath}}<img src="{{.ImagePath}}" alt="{{.Name}}">{{end}}
+    <section aria-labelledby="ingredients">
+      <h2 id="ingredients">Ingredients</h2>
+      <ul>{{range .Ingredients}}<li>{{.}}</li>{{end}}</ul>
+    </section>
+    <section aria-labelledby="method">
+      <h2 id="method">Method</h2>
+      {{if .Method}}
+      <ol>{{range .Method}}<li>{{.}}</li>{{end}}</ol>
+      {{else}}
+      <p>No method recorded</p>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>

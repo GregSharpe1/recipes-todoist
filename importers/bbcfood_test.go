@@ -69,6 +69,14 @@ func TestParseBBCFoodHTMLPreservesPublishedQuantities(t *testing.T) {
 	if !reflect.DeepEqual(parsed.Ingredients, wantIngredients) {
 		t.Fatalf("Ingredients = %#v, want %#v", parsed.Ingredients, wantIngredients)
 	}
+	wantMethod := []string{
+		"Cook the linguine in salted boiling water, adding the peas after 8 minutes.",
+		"Fry the garlic with the chilli flakes. Add the prawns and toss in the garlic.",
+		"Drain the pasta and peas, add to the sauce and mix together.",
+	}
+	if !reflect.DeepEqual(parsed.Method, wantMethod) {
+		t.Fatalf("Method = %#v, want %#v", parsed.Method, wantMethod)
+	}
 	if parsed.ImageURL != "https://ichef.bbci.co.uk/food/ic/food_16x9_1600/recipes/prawn_linguine_02687_16x9.jpg" {
 		t.Fatalf("unexpected ImageURL: %q", parsed.ImageURL)
 	}

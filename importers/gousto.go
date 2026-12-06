@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -86,6 +87,7 @@ type goustoRecipeEntry struct {
 	Title        string                   `json:"title"`
 	Ingredients  []goustoRecipeIngredient `json:"ingredients"`
 	PortionSizes []goustoPortionSize      `json:"portion_sizes"`
+	Instructions json.RawMessage          `json:"cooking_instructions"`
 	Image        string                   `json:"image"`
 	Media        struct {
 		Image  string `json:"image"`
@@ -97,6 +99,11 @@ type goustoRecipeEntry struct {
 	SEO struct {
 		OpenGraphImage string `json:"open_graph_image"`
 	} `json:"seo"`
+}
+
+type goustoInstruction struct {
+	Text  string `json:"instruction"`
+	Order int    `json:"order"`
 }
 
 type goustoRecipeIngredient struct {
@@ -197,6 +204,7 @@ func buildImportedRecipeFromEntry(entry goustoRecipeEntry, targetServings int) (
 	result := ImportedRecipe{
 		Name:        cleanText(entry.Title),
 		Ingredients: all,
+		Method:      goustoMethod(entry.Instructions),
 		ImageURL:    firstNonEmptyURL(entry.Image, entry.Media.Image, entry.SEO.OpenGraphImage),
 	}
 	if result.ImageURL == "" && len(entry.Media.Images) > 0 {
@@ -222,6 +230,24 @@ func buildImportedRecipeFromEntry(entry goustoRecipeEntry, targetServings int) (
 	}
 	result.Ingredients = forTwo
 	return result, nil
+}
+
+func goustoMethod(raw json.RawMessage) []string {
+	var instructions []goustoInstruction
+	if json.Unmarshal(raw, &instructions) != nil {
+		return nil
+	}
+	sort.SliceStable(instructions, func(i, j int) bool {
+		if instructions[i].Order <= 0 {
+			return false
+		}
+		return instructions[j].Order <= 0 || instructions[i].Order < instructions[j].Order
+	})
+	var method []string
+	for _, instruction := range instructions {
+		method = append(method, extractMethod(instruction.Text)...)
+	}
+	return method
 }
 
 func collectIngredientLabels(ingredients []goustoRecipeIngredient) []string {
@@ -310,49 +336,51 @@ func (g *GoustoImporter) fetchHTML(ctx context.Context, rawURL string) (string, 
 }
 
 func parseGoustoHTML(html string) (ImportedRecipe, error) {
-	name, ingredients, yield, imageURL, ok := parseJSONLDRecipes(html)
+	page, ok := parseJSONLDRecipes(html)
 	if !ok {
 		return ImportedRecipe{}, fmt.Errorf("%w: no recipe data found", ErrParseFailed)
 	}
 
-	if name == "" {
-		name = parseH1(html)
+	if page.Name == "" {
+		page.Name = parseH1(html)
 	}
-	if name == "" {
-		name = "Imported Gousto Recipe"
+	if page.Name == "" {
+		page.Name = "Imported Gousto Recipe"
 	}
 
-	ingredients = normalizeIngredients(ingredients)
-	if len(ingredients) == 0 {
+	page.Ingredients = normalizeIngredients(page.Ingredients)
+	if len(page.Ingredients) == 0 {
 		return ImportedRecipe{}, fmt.Errorf("%w: no ingredients found", ErrParseFailed)
 	}
 
-	result := ImportedRecipe{
-		Name:        name,
-		Ingredients: ingredients,
-		ImageURL:    imageURL,
-	}
-	if !strings.Contains(yield, "2") {
-		result.Warnings = append(result.Warnings, "Could not confirm 2-person quantities; imported default ingredient amounts.")
+	if !strings.Contains(page.yield, "2") {
+		page.Warnings = append(page.Warnings, "Could not confirm 2-person quantities; imported default ingredient amounts.")
 	}
 
-	return result, nil
+	return page.ImportedRecipe, nil
 }
 
-func parseJSONLDRecipes(html string) (string, []string, string, string, bool) {
+type structuredRecipe struct {
+	ImportedRecipe
+	yield string
+}
+
+func parseJSONLDRecipes(html string) (structuredRecipe, bool) {
 	scripts := reJSONLDScript.FindAllStringSubmatch(html, -1)
 	for _, m := range scripts {
 		if len(m) < 2 {
 			continue
 		}
-		raw := strings.TrimSpace(htmlEntityDecode(m[1]))
+		raw := strings.TrimSpace(m[1])
 		if raw == "" {
 			continue
 		}
 
 		var data any
 		if err := json.Unmarshal([]byte(raw), &data); err != nil {
-			continue
+			if err := json.Unmarshal([]byte(htmlEntityDecode(raw)), &data); err != nil {
+				continue
+			}
 		}
 
 		recipes := extractRecipeNodes(data)
@@ -367,11 +395,17 @@ func parseJSONLDRecipes(html string) (string, []string, string, string, bool) {
 			if imageURL == "" {
 				imageURL = cleanText(extractImageURL(recipe["image"]))
 			}
-			return name, ingredients, yield, imageURL, true
+			return structuredRecipe{
+				ImportedRecipe: ImportedRecipe{
+					Name: name, Ingredients: ingredients, ImageURL: imageURL,
+					Method: extractMethod(recipe["recipeInstructions"]),
+				},
+				yield: yield,
+			}, true
 		}
 	}
 
-	return "", nil, "", "", false
+	return structuredRecipe{}, false
 }
 
 func extractImageURL(v any) string {

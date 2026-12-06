@@ -38,7 +38,7 @@ func Run() error {
 
 	app := &App{
 		uploadDir:  "uploads",
-		tmpl:       template.Must(template.ParseFiles("templates/index.html")),
+		tmpl:       template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html")),
 		httpClient: http.DefaultClient,
 		baseURL:    resolveBaseURL(*baseURLFlag, *localIPFlag, *addrFlag),
 		projectID:  resolveTodoistProjectID(*todoistProjectFlag),
@@ -51,6 +51,26 @@ func Run() error {
 		),
 	}
 
+	server := &http.Server{
+		Addr:    *addrFlag,
+		Handler: app.routes(),
+	}
+
+	log.Printf("server running at %s", *addrFlag)
+	if app.baseURL != "" {
+		log.Printf("QR base URL: %s", app.baseURL)
+	}
+	if app.projectID != "" {
+		log.Printf("Todoist project ID: %s", app.projectID)
+		if err := app.validateTodoistProject(); err != nil {
+			return err
+		}
+		log.Printf("Todoist project validated successfully")
+	}
+	return server.ListenAndServe()
+}
+
+func (app *App) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.HandlerFunc(app.indexHandler))
 	mux.Handle("POST /api/import", http.HandlerFunc(app.importRecipeHandler))
@@ -69,30 +89,11 @@ func Run() error {
 	mux.Handle("POST /api/regular-lists/{id}/items/save", http.HandlerFunc(app.saveRegularItemsHandler))
 	mux.Handle("POST /api/push/regular/{id}", http.HandlerFunc(app.pushRegularListHandler))
 	mux.Handle("GET /scan/{id}", http.HandlerFunc(app.scanHandler))
+	mux.Handle("GET /recipes/{id}", http.HandlerFunc(app.recipePageHandler))
 	mux.Handle("GET /recipes/{id}/qr", http.HandlerFunc(app.qrPageHandler))
 	mux.Handle("GET /qr/{id}", http.HandlerFunc(app.qrHandler))
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
 	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(app.uploadDir))))
 
-	server := &http.Server{
-		Addr:    *addrFlag,
-		Handler: mux,
-	}
-
-	log.Printf("server running at http://localhost%s", *addrFlag)
-	if app.baseURL != "" {
-		log.Printf("QR base URL: %s", app.baseURL)
-	}
-	if app.projectID != "" {
-		log.Printf("Todoist project ID: %s", app.projectID)
-		if err := app.validateTodoistProject(); err != nil {
-			return err
-		}
-		log.Printf("Todoist project validated successfully")
-	}
-	if err := server.ListenAndServe(); err != nil {
-		return err
-	}
-
-	return nil
+	return mux
 }

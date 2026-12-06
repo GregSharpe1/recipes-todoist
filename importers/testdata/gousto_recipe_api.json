@@ -1,0 +1,21 @@
+{
+  "data": {
+    "entry": {
+      "title": "Open Steak Sandwich",
+      "ingredients": [
+        {"label": "300g beef steak", "gousto_uuid": "a"},
+        {"label": "2 ciabatta rolls", "gousto_uuid": "b"},
+        {"label": "600g beef steak", "gousto_uuid": "c"}
+      ],
+      "portion_sizes": [
+        {"portions": 2, "ingredients_skus": [{"id": "a"}, {"id": "b"}]}
+      ],
+      "media": {"images": [{"image": "https://production-media.gousto.co.uk/recipe.jpg"}]},
+      "cooking_instructions": [
+        {"order": 2, "instruction": "<p>Cook your <strong>steak</strong>.</p><p>Serve with the rolls.</p>"},
+        {"order": 1, "instruction": "<p>Preheat the oven &amp; prepare the rolls.</p>", "media": {"images": [{"image": "step.jpg"}]}},
+        {"order": 3, "instruction": "<p>&nbsp;</p>"}
+      ]
+    }
+  }
+}
