@@ -38,7 +38,7 @@ func Run() error {
 
 	app := &App{
 		uploadDir:  "uploads",
-		tmpl:       template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html")),
+		tmpl:       template.Must(template.ParseFiles("templates/index.html", "templates/recipe.html", "templates/qr.html")),
 		httpClient: http.DefaultClient,
 		baseURL:    resolveBaseURL(*baseURLFlag, *localIPFlag, *addrFlag),
 		projectID:  resolveTodoistProjectID(*todoistProjectFlag),

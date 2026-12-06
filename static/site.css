@@ -1,0 +1,84 @@
+:root {
+  --bg: #f5f5ef;
+  --surface: #fff;
+  --surface-muted: #eef1e9;
+  --ink: #192c24;
+  --muted: #536459;
+  --line: #dce3d8;
+  --primary: #1f5744;
+  --primary-hover: #164231;
+  --primary-soft: #e7f1e8;
+  --forest: #16392e;
+  --on-forest: #f8fbf3;
+  --lime: #dbedab;
+  --danger: #a23636;
+  --shadow: 0 8px 24px rgba(33, 54, 40, 0.055);
+  --display-font: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --control-height: 2.75rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+a { color: var(--primary); }
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.site-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.site-bar-inner,
+.container {
+  width: min(100%, 74rem);
+  margin-inline: auto;
+  padding-inline: clamp(0.95rem, 3vw, 2rem);
+}
+
+.site-bar-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem 1.25rem;
+  padding-block: 0.75rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+.brand img { width: 2rem; height: 2rem; }
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.display-title {
+  margin: 0;
+  font: 400 clamp(2.45rem, 5.5vw, 4.1rem)/1.04 var(--display-font);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}

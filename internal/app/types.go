@@ -20,9 +20,7 @@ type recipeCard struct {
 	Ingredients          []string
 	Method               []string
 	QRPath               string
-	QRPagePath           string
 	PushPath             string
-	DeletePath           string
 	UpdatePhotoPath      string
 	RemovePhotoPath      string
 	AddIngredientPath    string
@@ -41,19 +39,19 @@ type regularListCard struct {
 }
 
 type indexData struct {
-	Recipes            []recipeCard
-	RegularLists       []regularListCard
-	ActiveTab          string
-	Error              string
-	Notice             string
-	Warnings           []string
-	PrefillName        string
-	PrefillIngredients []string
-	PrefillRows        []prefillRow
-	PrefillMethod      []string
-	PrefillSourceURL   string
-	PrefillImageURL    string
-	ImportURL          string
+	Recipes          []recipeCard
+	RegularLists     []regularListCard
+	ActiveTab        string
+	Error            string
+	Notice           string
+	Warnings         []string
+	ReviewImport     bool
+	PrefillName      string
+	PrefillRows      []prefillRow
+	PrefillMethod    []string
+	PrefillSourceURL string
+	PrefillImageURL  string
+	ImportURL        string
 }
 
 type prefillRow struct {
