@@ -66,9 +66,12 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	const source = "https://example.com/with-method"
 	dashboard := request(httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
-	if strings.Contains(dashboard, `action="/api/import"`) {
-		t.Fatal("dashboard must not contain the import form")
+	if strings.Contains(dashboard, `action="/api/import"`) || strings.Contains(dashboard, `action="/api/recipes?tab=add"`) {
+		t.Fatal("dashboard must not contain either recipe form")
 	}
+	assertContainsInOrder(t, dashboard, `href="/?tab=add">Add Recipe</a>`, `href="/?tab=add">Add your first recipe</a>`)
+	addTab := request(httptest.NewRequest(http.MethodGet, "/?tab=add", nil)).Body.String()
+	assertContainsInOrder(t, addTab, `href="/?tab=add" aria-current="page"`, `<h2>Add Recipe</h2>`, `action="/api/recipes?tab=add"`)
 	importTab := request(httptest.NewRequest(http.MethodGet, "/?tab=import", nil)).Body.String()
 	assertContainsInOrder(t, importTab, `href="/?tab=import" aria-current="page"`, `action="/api/import"`)
 	if strings.Contains(importTab, `action="/api/recipes`) {
@@ -80,7 +83,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	assertContainsInOrder(t, importRecipe("https://example.com/without-method"),
 		"Published servings retained.", "No method was imported; add it manually if needed.", `placeholder="Method step"></textarea>`)
 
-	submit := func(fields ...[2]string) *httptest.ResponseRecorder {
+	submit := func(tab string, fields ...[2]string) *httptest.ResponseRecorder {
 		t.Helper()
 		body := new(bytes.Buffer)
 		form := multipart.NewWriter(body)
@@ -92,21 +95,24 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		if err := form.Close(); err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequest(http.MethodPost, "/api/recipes?tab=import", body)
+		req := httptest.NewRequest(http.MethodPost, "/api/recipes?tab="+tab, body)
 		req.Header.Set("Content-Type", form.FormDataContentType())
 		return request(req)
 	}
-	failed := submit([2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
+	failed := submit("import", [2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
 		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."})
 	assertContainsInOrder(t, failed.Body.String(), "recipe name is required", `href="/?tab=import" aria-current="page"`,
 		`action="/api/recipes?tab=import"`, `aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
 		"Slice finely.</textarea>")
+	failedAdd := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"method_step[]", "Slice finely."})
+	assertContainsInOrder(t, failedAdd.Body.String(), "at least one ingredient is required", `href="/?tab=add" aria-current="page"`,
+		`action="/api/recipes?tab=add"`, `value="Manual recipe"`, "Slice finely.</textarea>")
 
 	fields := [][2]string{
 		{"name", "Example dish"}, {"source_url", source}, {"ingredient_name[]", "1 onion"},
 		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."},
 	}
-	if response := submit(fields...); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
+	if response := submit("import", fields...); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
 		t.Fatalf("save = %d, %q", response.Code, response.Header().Get("Location"))
 	}
 	recipes, err := app.listRecipes(context.Background())
@@ -134,6 +140,13 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
 	}
+
+	manualSave := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"ingredient_name[]", "1 onion"})
+	if manualSave.Code != http.StatusSeeOther || manualSave.Header().Get("Location") != "/?notice=recipe+added" {
+		t.Fatalf("manual save = %d, %q", manualSave.Code, manualSave.Header().Get("Location"))
+	}
+	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, manualSave.Header().Get("Location"), nil)).Body.String(),
+		"recipe added", "<h3>Manual recipe</h3>")
 }
 
 func TestRecipePageWithoutMethodAndForInactiveIDs(t *testing.T) {

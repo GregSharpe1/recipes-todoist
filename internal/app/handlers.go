@@ -19,7 +19,7 @@ import (
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 	tab := currentTab(r)
 	var data indexData
-	if tab != "import" {
+	if tab == "recipes" || tab == "regular" {
 		var err error
 		data, err = a.buildIndexData(r.Context())
 		if err != nil {
@@ -227,7 +227,7 @@ func (a *App) pushRegularListHandler(w http.ResponseWriter, r *http.Request) {
 
 func currentTab(r *http.Request) string {
 	switch tab := strings.TrimSpace(r.URL.Query().Get("tab")); tab {
-	case "regular", "import":
+	case "regular", "import", "add":
 		return tab
 	default:
 		return "recipes"
@@ -235,9 +235,11 @@ func currentTab(r *http.Request) string {
 }
 
 func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
+	tab := currentTab(r)
+	fromRecipeForm := tab == "add" || tab == "import"
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
-		if currentTab(r) == "import" {
-			a.renderIndex(w, indexData{ActiveTab: "import", Error: "invalid multipart form"})
+		if fromRecipeForm {
+			a.renderIndex(w, indexData{ActiveTab: tab, Error: "invalid multipart form"})
 			return
 		}
 		a.redirectError(w, r, "invalid multipart form")
@@ -249,13 +251,13 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	importedImageURL := strings.TrimSpace(r.FormValue("imported_image_url"))
 	method := parseMethodFields(r.Form["method_step[]"])
 	saveError := func(message string) {
-		if currentTab(r) != "import" {
+		if !fromRecipeForm {
 			a.redirectError(w, r, message)
 			return
 		}
 
 		data := indexData{
-			ActiveTab: "import", Error: message, ReviewImport: true, ImportURL: sourceURL,
+			ActiveTab: tab, Error: message, ReviewImport: tab == "import", ImportURL: sourceURL,
 			PrefillName: name, PrefillSourceURL: sourceURL, PrefillImageURL: importedImageURL, PrefillMethod: method,
 		}
 		measurements := r.Form["ingredient_measurement[]"]

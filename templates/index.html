@@ -651,6 +651,10 @@
       .modal-card { padding: 0.85rem; border-radius: 14px; }
       .check-row { padding: 0.42rem 0.48rem; }
     }
+
+    @media (max-width: 460px) {
+      .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
   </style>
 </head>
 <body>
@@ -670,6 +674,7 @@
 
     <nav class="tabs" aria-label="Dashboard Sections">
       <a class="tab-link" href="/?tab=recipes"{{if eq .ActiveTab "recipes"}} aria-current="page"{{end}}>Recipes</a>
+      <a class="tab-link" href="/?tab=add"{{if eq .ActiveTab "add"}} aria-current="page"{{end}}>Add Recipe</a>
       <a class="tab-link" href="/?tab=import"{{if eq .ActiveTab "import"}} aria-current="page"{{end}}>Import Recipe</a>
       <a class="tab-link" href="/?tab=regular"{{if eq .ActiveTab "regular"}} aria-current="page"{{end}}>Regular Items</a>
     </nav>
@@ -688,10 +693,10 @@
     </section>
     {{end}}
 
-    {{if or (eq .ActiveTab "recipes") .ReviewImport}}
+    {{if or (eq .ActiveTab "add") .ReviewImport}}
     <section class="panel">
       <h2>{{if .ReviewImport}}Review Imported Recipe{{else}}Add Recipe{{end}}</h2>
-      <form method="post" action="/api/recipes{{if .ReviewImport}}?tab=import{{end}}" enctype="multipart/form-data">
+      <form method="post" action="/api/recipes?tab={{.ActiveTab}}" enctype="multipart/form-data">
         <div class="form-grid">
           <div class="field">
             <label for="name">Name</label>
@@ -894,7 +899,7 @@
         </div>
       </div>
       {{else}}
-      <article class="panel empty">No recipes yet. Add your first one above.</article>
+      <article class="panel empty">No recipes yet. <a href="/?tab=add">Add your first recipe</a> or <a href="/?tab=import">import one</a>.</article>
       {{end}}
     </section>
     {{else if eq .ActiveTab "regular"}}
