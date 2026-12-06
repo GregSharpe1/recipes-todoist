@@ -20,9 +20,7 @@ type recipeCard struct {
 	Ingredients          []string
 	Method               []string
 	QRPath               string
-	QRPagePath           string
 	PushPath             string
-	DeletePath           string
 	UpdatePhotoPath      string
 	RemovePhotoPath      string
 	AddIngredientPath    string

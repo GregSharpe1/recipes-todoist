@@ -129,7 +129,8 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		t.Fatalf("recipe page status = %d", page.Code)
 	}
 	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `href="/?edit=`+id+`">Edit</a>`,
-		`href="`+source+`">Open Original</a>`, `src="/uploads/example.jpg"`,
+		`href="`+source+`">Open Original</a>`, `href="/recipes/`+id+`/qr"`, `>Show QR Code</a>`,
+		`action="/api/recipes/`+id+`/delete"`, `>Remove</button>`, `src="/uploads/example.jpg"`,
 		"<li>1 onion</li>", "<li>Slice finely.</li>", "<li>Fry &amp; serve.</li>")
 	qrPage := request(httptest.NewRequest(http.MethodGet, "/recipes/"+id+"/qr", nil))
 	if qrPage.Code != http.StatusOK {
@@ -142,6 +143,10 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		`id="edit-modal-`+id+`" data-recipe-edit-modal`, "Slice finely.", "Fry &amp; serve.")
 	_, card, _ := strings.Cut(dashboard, `<article class="card">`)
 	card, _, _ = strings.Cut(card, "</article>")
+	if strings.Count(card, "<a ") != 1 || strings.Count(card, "<button ") != 1 ||
+		!strings.Contains(card, ">View Recipe</a>") || !strings.Contains(card, ">Add to Todoist</button>") {
+		t.Fatalf("expected only View Recipe and Add to Todoist on the card: %s", card)
+	}
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
 	}
@@ -182,8 +187,10 @@ func TestRecipePageWithoutMethodAndForInactiveIDs(t *testing.T) {
 		strings.Contains(page.Body.String(), "Open Original") || strings.Contains(page.Body.String(), `class="detail-photo"`) {
 		t.Fatalf("unexpected empty-Method recipe page: %d %s", page.Code, page.Body.String())
 	}
-	if archived, err := app.softDeleteRecipeByID(ctx, "plain"); err != nil || !archived {
-		t.Fatalf("archive = %v, %v", archived, err)
+	removed := httptest.NewRecorder()
+	routes.ServeHTTP(removed, httptest.NewRequest(http.MethodPost, "/api/recipes/plain/delete", nil))
+	if removed.Code != http.StatusSeeOther || removed.Header().Get("Location") != "/?notice=recipe+archived" {
+		t.Fatalf("archive = %d, %q", removed.Code, removed.Header().Get("Location"))
 	}
 	for _, id := range []string{"plain", "missing"} {
 		if got := open(id).Code; got != http.StatusNotFound {

@@ -22,21 +22,25 @@
     .detail-heading .display-title { text-wrap: pretty; }
     .detail-photo { display: block; width: 100%; height: 100%; min-height: 16rem; max-height: 27rem; object-fit: cover; }
     .detail-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
-    .detail-actions a {
+    .detail-actions :is(a, button) {
       display: inline-flex;
       align-items: center;
       min-height: var(--control-height);
       padding: 0.5rem 0.85rem;
       border: 1px solid #759680;
       border-radius: 0.65rem;
+      background: transparent;
       color: var(--on-forest);
+      font: inherit;
       font-weight: 650;
       text-decoration: none;
     }
-    .detail-actions a:hover { background: #ffffff18; }
-    .detail-actions a:focus-visible { outline-color: var(--lime); }
+    .detail-actions :is(a, button):hover { background: #ffffff18; }
+    .detail-actions :is(a, button):focus-visible { outline-color: var(--lime); }
     .detail-actions .button { border-color: var(--lime); background: var(--lime); color: var(--forest); }
     .detail-actions .button:hover { background: #ebf5d1; }
+    .detail-actions .remove-recipe { border-color: #cc8d85; color: #ffd4cd; cursor: pointer; }
+    .detail-actions .remove-recipe:hover { background: #cc8d8520; }
     .detail-content {
       display: grid;
       grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr);
@@ -97,10 +101,14 @@
       <div class="detail-heading">
         <p class="eyebrow">Cookbook</p>
         <h1 class="display-title">{{.Name}}</h1>
-        <nav class="detail-actions" aria-label="Recipe actions">
+        <div class="detail-actions" role="group" aria-label="Recipe actions">
           <a class="button" href="/?edit={{.ID}}">Edit</a>
           {{if .SourceURL}}<a href="{{.SourceURL}}">Open Original</a>{{end}}
-        </nav>
+          <a href="/recipes/{{.ID}}/qr" target="_blank" rel="noopener">Show QR Code</a>
+          <form method="post" action="/api/recipes/{{.ID}}/delete" onsubmit="return confirm('Are you sure you want to remove this recipe?');">
+            <button class="remove-recipe" type="submit">Remove</button>
+          </form>
+        </div>
       </div>
       {{if .ImagePath}}<img class="detail-photo" src="{{.ImagePath}}" alt="{{.Name}}">{{end}}
     </header>

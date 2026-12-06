@@ -381,20 +381,10 @@
 
     .recipe-card-actions {
       display: grid;
-      gap: 0.6rem;
-      margin-top: auto;
-      padding-top: 0.25rem;
-    }
-
-    .recipe-card-main, .recipe-card-tools {
-      display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.45rem;
-    }
-
-    .recipe-card-tools {
-      border-top: 1px solid var(--line);
-      padding-top: 0.6rem;
+      margin-top: auto;
+      padding-top: 0.25rem;
     }
 
     .recipe-card-actions :is(button, .link-btn) {
@@ -409,22 +399,6 @@
     }
 
     .recipe-card-actions .todoist-action:hover { background: #dcebdc; }
-
-    .recipe-card-tools :is(button, .link-btn) {
-      background: transparent;
-      color: var(--ink);
-      font-weight: 550;
-    }
-
-    .recipe-card-tools :is(button, .link-btn):hover { background: var(--surface-muted); }
-
-    .recipe-card-tools form { grid-column: 2; }
-
-    .recipe-card-tools .remove-recipe {
-      color: var(--danger);
-    }
-
-    .recipe-card-tools .remove-recipe:hover { background: #fff0ee; }
 
     .modal {
       position: fixed;
@@ -749,20 +723,8 @@
             {{if .SourceLabel}}<span class="source-badge">Imported from {{.SourceLabel}}</span>{{end}}
           </div>
           <div class="recipe-card-actions">
-            <div class="recipe-card-main">
-              <a class="link-btn" href="/recipes/{{.ID}}">View Recipe</a>
-              <button type="button" class="todoist-action open-modal" data-modal-id="push-modal-{{.ID}}">Add to Todoist</button>
-            </div>
-            <div class="recipe-card-tools">
-              <button type="button" class="open-modal" data-modal-id="edit-modal-{{.ID}}">Edit</button>
-              <a class="link-btn" href="{{.QRPagePath}}" target="_blank" rel="noopener">Show QR Code</a>
-              {{if .SourceURL}}
-              <a class="link-btn" href="{{.SourceURL}}" target="_blank" rel="noopener">Open Original</a>
-              {{end}}
-              <form method="post" action="{{.DeletePath}}" onsubmit="return confirm('Are you sure you want to remove this recipe?');">
-                <button class="remove-recipe" type="submit">Remove</button>
-              </form>
-            </div>
+            <a class="link-btn" href="/recipes/{{.ID}}">View Recipe</a>
+            <button type="button" class="todoist-action open-modal" data-modal-id="push-modal-{{.ID}}">Add to Todoist</button>
           </div>
         </div>
       </article>
