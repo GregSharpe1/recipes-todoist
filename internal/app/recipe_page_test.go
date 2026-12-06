@@ -41,7 +41,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if err := db.EnsureSchema(context.Background(), database); err != nil {
 		t.Fatal(err)
 	}
-	tmpl := template.Must(template.ParseFiles("../../templates/index.html", "../../templates/recipe.html"))
+	tmpl := template.Must(template.ParseFiles("../../templates/index.html", "../../templates/recipe.html", "../../templates/qr.html"))
 	app := &App{
 		tmpl: tmpl, repo: db.NewRepository(database),
 		importerRegistry: importers.NewRegistry(reviewTestImporter{}),
@@ -77,7 +77,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if strings.Contains(importTab, `action="/api/recipes`) {
 		t.Fatal("import tab must wait for an import before showing the review form")
 	}
-	assertContainsInOrder(t, importRecipe(""), "import URL is required", `href="/?tab=import" aria-current="page"`, `action="/api/import"`)
+	assertContainsInOrder(t, importRecipe(""), `href="/?tab=import" aria-current="page"`, "import URL is required", `action="/api/import"`)
 	assertContainsInOrder(t, importRecipe(source), "Published servings retained.", `action="/api/recipes?tab=import"`,
 		`id="method-builder"`, "Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
 	assertContainsInOrder(t, importRecipe("https://example.com/without-method"),
@@ -101,11 +101,11 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	failed := submit("import", [2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
 		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."})
-	assertContainsInOrder(t, failed.Body.String(), "recipe name is required", `href="/?tab=import" aria-current="page"`,
+	assertContainsInOrder(t, failed.Body.String(), `href="/?tab=import" aria-current="page"`, "recipe name is required",
 		`action="/api/recipes?tab=import"`, `aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
 		"Slice finely.</textarea>")
 	failedAdd := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"method_step[]", "Slice finely."})
-	assertContainsInOrder(t, failedAdd.Body.String(), "at least one ingredient is required", `href="/?tab=add" aria-current="page"`,
+	assertContainsInOrder(t, failedAdd.Body.String(), `href="/?tab=add" aria-current="page"`, "at least one ingredient is required",
 		`action="/api/recipes?tab=add"`, `value="Manual recipe"`, "Slice finely.</textarea>")
 
 	fields := [][2]string{
@@ -128,9 +128,14 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("recipe page status = %d", page.Code)
 	}
-	assertContainsInOrder(t, page.Body.String(), `href="/?edit=`+id+`">Edit</a>`,
-		`href="`+source+`">Open Original</a>`, "<h1>Example dish</h1>", `src="/uploads/example.jpg"`,
+	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `href="/?edit=`+id+`">Edit</a>`,
+		`href="`+source+`">Open Original</a>`, `src="/uploads/example.jpg"`,
 		"<li>1 onion</li>", "<li>Slice finely.</li>", "<li>Fry &amp; serve.</li>")
+	qrPage := request(httptest.NewRequest(http.MethodGet, "/recipes/"+id+"/qr", nil))
+	if qrPage.Code != http.StatusOK {
+		t.Fatalf("QR page status = %d", qrPage.Code)
+	}
+	assertContainsInOrder(t, qrPage.Body.String(), `class="display-title">Example dish</h1>`, `src="/qr/`+id+`"`, ">Print</button>")
 
 	dashboard = request(httptest.NewRequest(http.MethodGet, "/?edit="+id, nil)).Body.String()
 	assertContainsInOrder(t, dashboard, `href="/recipes/`+id+`">View Recipe</a>`, "</article>",
@@ -174,7 +179,7 @@ func TestRecipePageWithoutMethodAndForInactiveIDs(t *testing.T) {
 	}
 	page := open("plain")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "No method recorded") ||
-		strings.Contains(page.Body.String(), "Open Original") || strings.Contains(page.Body.String(), "<img") {
+		strings.Contains(page.Body.String(), "Open Original") || strings.Contains(page.Body.String(), `class="detail-photo"`) {
 		t.Fatalf("unexpected empty-Method recipe page: %d %s", page.Code, page.Body.String())
 	}
 	if archived, err := app.softDeleteRecipeByID(ctx, "plain"); err != nil || !archived {

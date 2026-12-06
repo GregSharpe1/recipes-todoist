@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Code · {{.Name}}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    .sheet {
+      width: min(calc(100% - 2rem), 36rem);
+      margin: clamp(1rem, 5vw, 3rem) auto;
+      padding: clamp(1.25rem, 5vw, 2.5rem);
+      border: 1px solid var(--line);
+      border-radius: 1.15rem;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .display-title { font-size: clamp(2rem, 5.5vw, 3rem); }
+    .hint { color: var(--muted); }
+    .qr { display: block; width: min(100%, 17rem); height: auto; margin: 1rem auto; border: 1px solid var(--line); border-radius: 1rem; }
+    .actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
+    .actions a { font-weight: 650; text-underline-offset: 0.23em; }
+    button {
+      min-height: var(--control-height);
+      padding: 0.5rem 1rem;
+      border: 0;
+      border-radius: 0.65rem;
+      background: var(--primary);
+      color: #fff;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    @media print {
+      body { background: #fff; }
+      .sheet { width: 100%; margin: 0; border: 0; box-shadow: none; }
+      .site-bar, .actions { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-bar">
+    <div class="site-bar-inner">
+      <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Recipes &amp; Shopping</a>
+    </div>
+  </header>
+  <main class="sheet">
+    <p class="eyebrow">Recipe QR code</p>
+    <h1 class="display-title">{{.Name}}</h1>
+    <p class="hint">Scan to add ingredients to Todoist.</p>
+    <img class="qr" src="/qr/{{.ID}}" alt="QR code for {{.Name}}" width="256" height="256">
+    <div class="actions">
+      <a href="/">Back to recipes</a>
+      <button type="button" onclick="window.print()">Print</button>
+    </div>
+  </main>
+</body>
+</html>

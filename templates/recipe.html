@@ -5,43 +5,119 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Name}} · Recipes</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/site.css">
   <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #f7faf9; color: #1f2937; font: 1rem/1.6 system-ui, sans-serif; }
-    main { max-width: 48rem; margin: auto; padding: clamp(1rem, 4vw, 2rem); overflow-wrap: anywhere; }
-    nav { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
-    a { color: #0f766e; }
-    nav a { padding-block: .5rem; }
-    .button { border-radius: .6rem; background: #0f766e; color: #fff; padding-inline: 1rem; text-decoration: none; }
-    h1 { line-height: 1.2; }
-    img { display: block; max-width: 100%; max-height: 26rem; object-fit: contain; border-radius: .75rem; }
-    section { margin-block: 1.25rem; padding: 1rem clamp(1rem, 4vw, 1.5rem); background: #fff; border: 1px solid #d1d5db; border-radius: .75rem; }
-    h2, section p, ul, ol { margin: 0; }
-    ul, ol { padding-inline-start: 1.5rem; margin-block-start: .5rem; }
-    ol li + li { margin-top: .75rem; }
+    .container { padding-block: clamp(1rem, 3vw, 2rem) 3rem; overflow-wrap: anywhere; }
+    .back-link { padding-block: 0.55rem; font-size: 0.9rem; font-weight: 650; text-underline-offset: 0.23em; }
+    .detail-hero {
+      display: grid;
+      overflow: hidden;
+      border-radius: 1.4rem;
+      background: var(--forest);
+      color: var(--on-forest);
+    }
+    .detail-hero.has-photo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .detail-heading { padding: clamp(1.5rem, 4.5vw, 3rem); align-self: center; }
+    .detail-heading .eyebrow { color: var(--lime); }
+    .detail-heading .display-title { text-wrap: pretty; }
+    .detail-photo { display: block; width: 100%; height: 100%; min-height: 16rem; max-height: 27rem; object-fit: cover; }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
+    .detail-actions a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--control-height);
+      padding: 0.5rem 0.85rem;
+      border: 1px solid #759680;
+      border-radius: 0.65rem;
+      color: var(--on-forest);
+      font-weight: 650;
+      text-decoration: none;
+    }
+    .detail-actions a:hover { background: #ffffff18; }
+    .detail-actions a:focus-visible { outline-color: var(--lime); }
+    .detail-actions .button { border-color: var(--lime); background: var(--lime); color: var(--forest); }
+    .detail-actions .button:hover { background: #ebf5d1; }
+    .detail-content {
+      display: grid;
+      grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr);
+      align-items: start;
+      gap: clamp(0.85rem, 2.2vw, 1.4rem);
+      margin-top: clamp(0.85rem, 2.2vw, 1.4rem);
+    }
+    .detail-content section {
+      padding: clamp(1.15rem, 3vw, 1.85rem);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 1.15rem;
+      box-shadow: var(--shadow);
+    }
+    h2 { margin: 0 0 0.8rem; font: 500 1.75rem/1.2 var(--display-font); }
+    .detail-content p { margin: 0; color: var(--muted); }
+    .detail-content ul, .detail-content ol { margin: 0; padding: 0; list-style: none; }
+    .detail-content ul li { padding-block: 0.65rem; border-top: 1px solid var(--line); }
+    .detail-content ol { counter-reset: steps; }
+    .detail-content ol li {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: 0.85rem;
+      padding-block: 0.85rem;
+      border-top: 1px solid var(--line);
+      line-height: 1.65;
+      counter-increment: steps;
+    }
+    .detail-content ol li::before {
+      display: grid;
+      place-items: center;
+      min-width: 1.75rem;
+      min-height: 1.75rem;
+      padding-inline: 0.25rem;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 750;
+      content: counter(steps);
+    }
+    @media (max-width: 680px) {
+      .detail-hero.has-photo, .detail-content { grid-template-columns: 1fr; }
+      .detail-photo { height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <nav aria-label="Recipe actions">
-      <a href="/">Back to recipes</a>
-      <a class="button" href="/?edit={{.ID}}">Edit</a>
-      {{if .SourceURL}}<a href="{{.SourceURL}}">Open Original</a>{{end}}
-    </nav>
-    <h1>{{.Name}}</h1>
-    {{if .ImagePath}}<img src="{{.ImagePath}}" alt="{{.Name}}">{{end}}
-    <section aria-labelledby="ingredients">
-      <h2 id="ingredients">Ingredients</h2>
-      <ul>{{range .Ingredients}}<li>{{.}}</li>{{end}}</ul>
-    </section>
-    <section aria-labelledby="method">
-      <h2 id="method">Method</h2>
-      {{if .Method}}
-      <ol>{{range .Method}}<li>{{.}}</li>{{end}}</ol>
-      {{else}}
-      <p>No method recorded</p>
-      {{end}}
-    </section>
+  <header class="site-bar">
+    <div class="site-bar-inner">
+      <a class="brand" href="/"><img src="/static/favicon.svg" alt="">Recipes &amp; Shopping</a>
+      <a class="back-link" href="/">Back to recipes</a>
+    </div>
+  </header>
+  <main class="container">
+    <header class="detail-hero{{if .ImagePath}} has-photo{{end}}">
+      <div class="detail-heading">
+        <p class="eyebrow">Cookbook</p>
+        <h1 class="display-title">{{.Name}}</h1>
+        <nav class="detail-actions" aria-label="Recipe actions">
+          <a class="button" href="/?edit={{.ID}}">Edit</a>
+          {{if .SourceURL}}<a href="{{.SourceURL}}">Open Original</a>{{end}}
+        </nav>
+      </div>
+      {{if .ImagePath}}<img class="detail-photo" src="{{.ImagePath}}" alt="{{.Name}}">{{end}}
+    </header>
+    <div class="detail-content">
+      <section aria-labelledby="ingredients">
+        <h2 id="ingredients">Ingredients</h2>
+        <ul role="list">{{range .Ingredients}}<li>{{.}}</li>{{end}}</ul>
+      </section>
+      <section aria-labelledby="method">
+        <h2 id="method">Method</h2>
+        {{if .Method}}
+        <ol role="list">{{range .Method}}<li>{{.}}</li>{{end}}</ol>
+        {{else}}
+        <p>No method recorded</p>
+        {{end}}
+      </section>
+    </div>
   </main>
 </body>
 </html>
