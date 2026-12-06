@@ -37,6 +37,7 @@ go mod tidy
 export DATABASE_PATH="data/recipes.db"
 export TODOIST_API_TOKEN="your_todoist_token_here"
 export TODOIST_PROJECT_ID=""
+export TODOIST_SECTION_NAME=""
 export TODOIST_API_BASE_URL="https://api.todoist.com/api/v1"
 export BASE_URL=""
 export LOCAL_IP="localhost"
@@ -45,6 +46,7 @@ export LOCAL_IP="localhost"
 `BASE_URL` is preferred for QR links. `LOCAL_IP` is kept for compatibility.
 `DATABASE_PATH` is optional and defaults to `data/recipes.db`.
 `TODOIST_PROJECT_ID` is optional; when set, created tasks are added to that specific Todoist project.
+`TODOIST_SECTION_NAME` is optional; it selects an existing section in that project for recipe pushes.
 `TODOIST_API_BASE_URL` is optional and defaults to `https://api.todoist.com/api/v1`.
 
 3) Run the app:
@@ -129,6 +131,8 @@ How to find the project ID:
 
 On startup, when a project ID is configured, the app validates the project against Todoist.
 If validation fails, the app exits early with a clear error.
+
+To send meal tasks to an existing section, set `TODOIST_SECTION_NAME` to its name, for example `TODOIST_SECTION_NAME="Weekly Meals"`. The app matches the name within the configured project, ignoring capitalization and surrounding spaces. The meal task goes in that section, and the selected ingredients go in the project's main task list as standalone tasks titled just `ingredient`. If the section isn't configured, can't be found, or the meal task can't be confirmed, the ingredients use the usual `ingredient (recipe name)` format.
 
 ## Routes
 

@@ -11,6 +11,7 @@ services:
       DATABASE_PATH: /app/data/recipes.db
       TODOIST_API_TOKEN: ${TODOIST_API_TOKEN:-}
       TODOIST_PROJECT_ID: ${TODOIST_PROJECT_ID:-}
+      TODOIST_SECTION_NAME: ${TODOIST_SECTION_NAME:-}
       TODOIST_PROJECT: ${TODOIST_PROJECT:-}
       TODOIST_API_BASE_URL: ${TODOIST_API_BASE_URL:-https://api.todoist.com/api/v1}
       BASE_URL: ${BASE_URL:-}
