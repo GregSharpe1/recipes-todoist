@@ -34,6 +34,45 @@ a { color: var(--primary); }
   outline-offset: 3px;
 }
 
+.recipe-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.recipe-title-row .favourite-star {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: var(--favourite-star-muted, #627067);
+  cursor: pointer;
+}
+
+.recipe-title-row .favourite-star:hover {
+  background: var(--favourite-star-hover, var(--surface-muted));
+}
+
+.favourite-star svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.favourite-star[aria-pressed="true"] svg {
+  fill: #f4ba37;
+  stroke: #8d5d00;
+}
+
 .cover-picker {
   grid-column: 1 / -1;
   min-width: 0;

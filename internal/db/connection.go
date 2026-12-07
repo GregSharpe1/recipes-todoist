@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS recipes (
 	ingredients_json TEXT NOT NULL,
 	method_json TEXT NOT NULL DEFAULT '[]',
 	time_minutes INTEGER NOT NULL DEFAULT 0,
+	favourite INTEGER NOT NULL DEFAULT 0,
 	deleted_at TEXT,
 	created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );`
@@ -81,6 +82,17 @@ CREATE TABLE IF NOT EXISTS recipes (
 	}
 	if timeColumn == 0 {
 		if _, err := db.ExecContext(ctx, `ALTER TABLE recipes ADD COLUMN time_minutes INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+
+	var favouriteColumn int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('recipes') WHERE name = 'favourite'`).Scan(&favouriteColumn)
+	if err != nil {
+		return err
+	}
+	if favouriteColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE recipes ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}

@@ -27,7 +27,7 @@ func TestOpenFromEnvCreatesSQLiteDatabase(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaMigratesRecipesWithoutMethodAndTime(t *testing.T) {
+func TestEnsureSchemaMigratesLegacyRecipes(t *testing.T) {
 	db, err := sql.Open("sqlite", "file:recipes-legacy-test?mode=memory&cache=shared")
 	if err != nil {
 		t.Fatalf("sql.Open() error = %v", err)
@@ -67,6 +67,9 @@ func TestEnsureSchemaMigratesRecipesWithoutMethodAndTime(t *testing.T) {
 	}
 	if recipe.TimeMinutes != 0 {
 		t.Fatalf("migrated recipe time = %d, want unset", recipe.TimeMinutes)
+	}
+	if recipe.Favourite {
+		t.Fatal("migrated recipe is marked as a favourite")
 	}
 }
 

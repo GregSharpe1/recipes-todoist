@@ -18,10 +18,11 @@ import (
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 	tab := currentTab(r)
+	favouritesOnly := tab == "recipes" && r.URL.Query().Get("favourites") == "1"
 	var data indexData
 	if tab == "recipes" || tab == "regular" {
 		var err error
-		data, err = a.buildIndexData(r.Context())
+		data, err = a.buildIndexData(r.Context(), favouritesOnly)
 		if err != nil {
 			http.Error(w, "failed to load recipes", http.StatusInternalServerError)
 			return
@@ -95,7 +96,7 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	a.renderIndex(w, data)
 }
 
-func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
+func (a *App) buildIndexData(ctx context.Context, favouritesOnly bool) (indexData, error) {
 	recipes, err := a.listRecipes(ctx)
 	if err != nil {
 		return indexData{}, err
@@ -105,8 +106,11 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 		return indexData{}, err
 	}
 
-	data := indexData{}
+	data := indexData{FavouritesOnly: favouritesOnly}
 	for _, recipe := range recipes {
+		if favouritesOnly && !recipe.Favourite {
+			continue
+		}
 		data.Recipes = append(data.Recipes, recipeCard{
 			ID:                   recipe.ID,
 			Name:                 recipe.Name,
@@ -114,6 +118,7 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 			Ingredients:          recipe.Ingredients,
 			Method:               recipe.Method,
 			TimeMinutes:          recipe.TimeMinutes,
+			Favourite:            recipe.Favourite,
 			QRPath:               "/qr/" + recipe.ID,
 			PushPath:             "/api/push/" + recipe.ID,
 			UpdatePhotoPath:      "/api/recipes/" + recipe.ID + "/photo",
@@ -133,6 +138,35 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 	}
 
 	return data, nil
+}
+
+func (a *App) setRecipeFavouriteHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid favourite form", http.StatusBadRequest)
+		return
+	}
+	value := r.PostForm.Get("favourite")
+	if value != "0" && value != "1" {
+		http.Error(w, "invalid favourite value", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.repo.SetRecipeFavourite(r.Context(), id, value == "1"); err != nil {
+		if errors.Is(err, db.ErrRecipeNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "failed to save favourite", http.StatusInternalServerError)
+		return
+	}
+	query := r.URL.Query()
+	destination := "/"
+	if query.Get("view") == "detail" {
+		destination = "/recipes/" + url.PathEscape(id)
+	} else if query.Get("favourites") == "1" {
+		destination = "/?favourites=1"
+	}
+	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
 func (a *App) createRegularListHandler(w http.ResponseWriter, r *http.Request) {

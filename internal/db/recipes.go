@@ -16,6 +16,7 @@ type Recipe struct {
 	Ingredients []string
 	Method      []string
 	TimeMinutes int
+	Favourite   bool
 }
 
 type RegularList struct {
@@ -27,7 +28,7 @@ type RegularList struct {
 
 func (r *Repository) ListRecipes(ctx context.Context) ([]Recipe, error) {
 	const q = `
-SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes
+SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes, favourite
 FROM recipes
 WHERE deleted_at IS NULL
 ORDER BY created_at DESC, id DESC`
@@ -43,7 +44,7 @@ ORDER BY created_at DESC, id DESC`
 		var recipe Recipe
 		var rawIngredients []byte
 		var rawMethod []byte
-		if err := rows.Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes); err != nil {
+		if err := rows.Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes, &recipe.Favourite); err != nil {
 			return nil, err
 		}
 		ingredients, err := decodeIngredients(rawIngredients)
@@ -81,14 +82,14 @@ var ErrRecipeNotFound = errors.New("recipe not found")
 
 func (r *Repository) GetRecipeByID(ctx context.Context, id string) (Recipe, error) {
 	const q = `
-SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes
+SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes, favourite
 FROM recipes
 WHERE id = $1 AND deleted_at IS NULL`
 
 	var recipe Recipe
 	var rawIngredients []byte
 	var rawMethod []byte
-	err := r.db.QueryRowContext(ctx, q, id).Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes)
+	err := r.db.QueryRowContext(ctx, q, id).Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes, &recipe.Favourite)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Recipe{}, ErrRecipeNotFound
 	}
@@ -119,11 +120,11 @@ func (r *Repository) InsertRecipe(ctx context.Context, recipe Recipe) (bool, err
 	}
 
 	const q = `
-INSERT INTO recipes (id, name, image_path, source_url, ingredients_json, method_json, time_minutes)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO recipes (id, name, image_path, source_url, ingredients_json, method_json, time_minutes, favourite)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (id) DO NOTHING`
 
-	result, err := r.db.ExecContext(ctx, q, recipe.ID, recipe.Name, recipe.ImagePath, recipe.SourceURL, rawIngredients, rawMethod, recipe.TimeMinutes)
+	result, err := r.db.ExecContext(ctx, q, recipe.ID, recipe.Name, recipe.ImagePath, recipe.SourceURL, rawIngredients, rawMethod, recipe.TimeMinutes, recipe.Favourite)
 	if err != nil {
 		return false, err
 	}
@@ -133,6 +134,21 @@ ON CONFLICT (id) DO NOTHING`
 	}
 
 	return rows == 1, nil
+}
+
+func (r *Repository) SetRecipeFavourite(ctx context.Context, id string, favourite bool) error {
+	result, err := r.db.ExecContext(ctx, `UPDATE recipes SET favourite = $2 WHERE id = $1 AND deleted_at IS NULL`, id, favourite)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrRecipeNotFound
+	}
+	return nil
 }
 
 func (r *Repository) SoftDeleteRecipeByID(ctx context.Context, id string) (bool, error) {

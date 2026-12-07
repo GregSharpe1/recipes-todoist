@@ -155,9 +155,9 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	card, _, _ = strings.Cut(card, "</article>")
 	assertContainsInOrder(t, card, `class="recipe-photo-link" href="/recipes/`+id+`"`, `src="/uploads/example.jpg"`,
 		`href="/recipes/`+id+`">Example dish</a>`, `>40 min</span>`, `>View Recipe</a>`)
-	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 1 ||
+	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 2 ||
 		!strings.Contains(card, ">View Recipe</a>") || !strings.Contains(card, ">Add to Todoist</button>") {
-		t.Fatalf("expected linked photo and title, View Recipe and Add to Todoist on the card: %s", card)
+		t.Fatalf("unexpected recipe card actions: %s", card)
 	}
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
@@ -172,6 +172,38 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, manualSave.Header().Get("Location"), nil)).Body.String(),
 		"recipe added", `">Manual recipe</a></h3>`)
+
+	const favouritesPath = "/?favourites=1"
+	favouritePath := "/api/recipes/" + id + "/favourite"
+	detailPath := "/recipes/" + id
+	setFavourite := func(path, value, destination string) {
+		t.Helper()
+		form := url.Values{"favourite": {value}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response := request(req)
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != destination {
+			t.Fatalf("set favourite = %d, %q; want redirect to %s", response.Code, response.Header().Get("Location"), destination)
+		}
+	}
+	assertContainsInOrder(t, card, `action="`+favouritePath+`"`, `aria-label="Favourite: Example dish" aria-pressed="false"`)
+	setFavourite(favouritePath, "1", "/")
+	setFavourite(favouritePath, "1", "/") // A repeated submission doesn't toggle the star back.
+	filtered := request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
+	assertContainsInOrder(t, filtered, `href="/?favourites=1" aria-current="page"`, `">Example dish</a></h3>`,
+		`action="`+favouritePath+`?favourites=1"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
+	if strings.Contains(filtered, "Manual recipe") {
+		t.Fatal("favourites filter included an unstarred recipe")
+	}
+	detail := request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
+	assertContainsInOrder(t, detail, `action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
+	setFavourite(favouritePath+"?view=detail", "0", detailPath)
+	detail = request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
+	assertContainsInOrder(t, detail, `action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="false"`)
+	setFavourite(favouritePath+"?view=detail", "1", detailPath)
+	setFavourite(favouritePath+"?favourites=1", "0", favouritesPath)
+	filtered = request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
+	assertContainsInOrder(t, filtered, "No favourites yet.")
 
 	const listID = "staples"
 	inserted, err := app.insertRegularList(context.Background(), RegularList{

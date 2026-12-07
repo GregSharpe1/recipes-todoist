@@ -19,7 +19,12 @@
     <header class="detail-hero{{if .ImagePath}} has-photo{{end}}">
       <div class="detail-heading">
         <p class="eyebrow">Cookbook</p>
-        <h1 class="display-title">{{.Name}}</h1>
+        <div class="recipe-title-row">
+          <h1 class="display-title">{{.Name}}</h1>
+          <form method="post" action="/api/recipes/{{.ID}}/favourite?view=detail">
+            {{template "favourite-star" .}}
+          </form>
+        </div>
         {{if .TimeMinutes}}<p>Time to make: {{.TimeMinutes}} min</p>{{end}}
         <div class="detail-actions" role="group" aria-label="Recipe actions">
           {{if .Ingredients}}<button class="button" type="submit" form="todoist-ingredients">Add to Todoist</button>{{end}}
@@ -63,3 +68,11 @@
   </main>
 </body>
 </html>
+
+{{define "favourite-star"}}
+<button class="favourite-star" type="submit" name="favourite" value="{{if .Favourite}}0{{else}}1{{end}}" aria-label="Favourite: {{.Name}}" aria-pressed="{{.Favourite}}">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z"/>
+  </svg>
+</button>
+{{end}}

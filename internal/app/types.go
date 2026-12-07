@@ -18,6 +18,7 @@ type recipeCard struct {
 	Ingredients          []string
 	Method               []string
 	TimeMinutes          int
+	Favourite            bool
 	QRPath               string
 	PushPath             string
 	UpdatePhotoPath      string
@@ -38,6 +39,7 @@ type indexData struct {
 	Recipes          []recipeCard
 	RegularLists     []regularListCard
 	ActiveTab        string
+	FavouritesOnly   bool
 	Error            string
 	Notice           string
 	Warnings         []string

@@ -729,6 +729,10 @@
     {{end}}
 
     {{if eq .ActiveTab "recipes"}}
+    <nav class="tabs section-tabs" aria-label="Filter recipes">
+      <a class="tab-link" href="/"{{if not .FavouritesOnly}} aria-current="page"{{end}}>All recipes</a>
+      <a class="tab-link" href="/?favourites=1"{{if .FavouritesOnly}} aria-current="page"{{end}}>Favourites</a>
+    </nav>
     <section class="recipes">
       {{range .Recipes}}
       <article class="card">
@@ -745,7 +749,12 @@
         {{end}}
         <div class="card-body">
           <div class="title-row">
-            <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
+            <div class="recipe-title-row">
+              <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
+              <form method="post" action="/api/recipes/{{.ID}}/favourite{{if $.FavouritesOnly}}?favourites=1{{end}}">
+                {{template "favourite-star" .}}
+              </form>
+            </div>
             {{if .TimeMinutes}}<span class="time-badge">{{.TimeMinutes}} min</span>{{end}}
           </div>
           <div class="recipe-card-actions">
@@ -853,7 +862,11 @@
         </div>
       </div>
       {{else}}
+      {{if .FavouritesOnly}}
+      <article class="panel empty">No favourites yet. <a href="/">View all recipes</a> and star the ones you want to keep here.</article>
+      {{else}}
       <article class="panel empty">No recipes yet. <a href="/?tab=add">Add your first recipe</a> or <a href="/?tab=import">import one</a>.</article>
+      {{end}}
       {{end}}
     </section>
     {{else if eq .ActiveTab "regular-add"}}
