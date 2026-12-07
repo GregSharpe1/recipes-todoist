@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS recipes (
 	source_url TEXT NOT NULL DEFAULT '',
 	ingredients_json TEXT NOT NULL,
 	method_json TEXT NOT NULL DEFAULT '[]',
+	time_minutes INTEGER NOT NULL DEFAULT 0,
 	deleted_at TEXT,
 	created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );`
@@ -69,6 +70,17 @@ CREATE TABLE IF NOT EXISTS recipes (
 	}
 	if methodColumn == 0 {
 		if _, err := db.ExecContext(ctx, `ALTER TABLE recipes ADD COLUMN method_json TEXT NOT NULL DEFAULT '[]'`); err != nil {
+			return err
+		}
+	}
+
+	var timeColumn int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('recipes') WHERE name = 'time_minutes'`).Scan(&timeColumn)
+	if err != nil {
+		return err
+	}
+	if timeColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE recipes ADD COLUMN time_minutes INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}

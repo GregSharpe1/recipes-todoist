@@ -190,6 +190,18 @@ func parseMethodFields(values []string) []string {
 	return out
 }
 
+func parseRecipeTime(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	minutes, err := strconv.Atoi(raw)
+	if err != nil || minutes <= 0 {
+		return 0, fmt.Errorf("time to make must be a positive whole number of minutes")
+	}
+	return minutes, nil
+}
+
 func splitIngredientForPrefill(raw string) (string, string) {
 	text := strings.TrimSpace(raw)
 	if text == "" {

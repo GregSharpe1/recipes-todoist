@@ -167,7 +167,7 @@
 
     input, textarea, button, .link-btn { font: inherit; }
 
-    input[type="text"], textarea, input[type="file"] {
+    input[type="text"], input[type="number"], textarea, input[type="file"] {
       width: 100%;
       min-width: 0;
       border: 1px solid var(--line);
@@ -179,7 +179,7 @@
       transition: border-color 120ms ease, box-shadow 120ms ease;
     }
 
-    input[type="text"], input[type="file"] { height: var(--control-height); }
+    input[type="text"], input[type="number"], input[type="file"] { height: var(--control-height); }
 
     input[type="file"]::file-selector-button {
       margin-inline-end: 0.5rem;
@@ -192,7 +192,7 @@
       cursor: pointer;
     }
 
-    input[type="text"]:focus, textarea:focus, input[type="file"]:focus {
+    input[type="text"]:focus, input[type="number"]:focus, textarea:focus, input[type="file"]:focus {
       border-color: var(--primary);
       box-shadow: 0 0 0 3px #1f574420;
       outline: none;
@@ -656,6 +656,10 @@
             <label for="photo">Photo</label>
             <input id="photo" name="photo" type="file" accept="image/*">
           </div>
+          <div class="field">
+            <label for="time-minutes">Time to make in minutes (optional)</label>
+            <input id="time-minutes" name="time_minutes" type="number" min="1" value="{{.PrefillTime}}">
+          </div>
           <div class="field full">
             <label for="source-url">Original Recipe URL (optional)</label>
             <input id="source-url" name="source_url" type="text" placeholder="https://example.com/recipe/..." value="{{.PrefillSourceURL}}">
@@ -743,6 +747,7 @@
           <div class="title-row">
             <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
             {{if .SourceLabel}}<span class="source-badge">Imported from {{.SourceLabel}}</span>{{end}}
+            {{if .TimeMinutes}}<span class="source-badge">{{.TimeMinutes}} min</span>{{end}}
           </div>
           <div class="recipe-card-actions">
             <a class="link-btn" href="/recipes/{{.ID}}">View Recipe</a>
@@ -791,6 +796,10 @@
             {{end}}
           </section>
           <form class="edit-ingredients-form" data-edit-list-form data-input-name="ingredient_text[]" method="post" action="{{.SaveIngredientsPath}}">
+            <div class="field">
+              <label for="time-minutes-{{.ID}}">Time to make in minutes (optional)</label>
+              <input id="time-minutes-{{.ID}}" name="time_minutes" type="number" min="1" value="{{if .TimeMinutes}}{{.TimeMinutes}}{{end}}">
+            </div>
             <ul class="ingredient-edit-list" data-edit-list>
               {{range .Ingredients}}
               <li class="ingredient-edit-item">

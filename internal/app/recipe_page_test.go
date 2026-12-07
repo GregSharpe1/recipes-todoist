@@ -28,6 +28,7 @@ func (reviewTestImporter) Import(_ context.Context, req importers.ImportRequest)
 	}
 	if strings.HasSuffix(req.URL, "/with-method") {
 		recipe.Method = []string{"Slice <thinly>.", "Fry & serve."}
+		recipe.TimeMinutes = 45
 	}
 	return recipe, nil
 }
@@ -79,9 +80,11 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	assertContainsInOrder(t, importRecipe(""), `href="/?tab=import" aria-current="page"`, "import URL is required", `action="/api/import"`)
 	assertContainsInOrder(t, importRecipe(source), "Published servings retained.", `action="/api/recipes?tab=import"`,
-		`id="method-builder"`, "Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
+		`name="time_minutes" type="number" min="1" value="45"`, `id="method-builder"`,
+		"Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
 	assertContainsInOrder(t, importRecipe("https://example.com/without-method"),
-		"Published servings retained.", "No method was imported; add it manually if needed.", `placeholder="Method step"></textarea>`)
+		"Published servings retained.", "No method was imported; add it manually if needed.",
+		`name="time_minutes" type="number" min="1" value=""`, `placeholder="Method step"></textarea>`)
 
 	submit := func(tab string, fields ...[2]string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -100,9 +103,10 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		return request(req)
 	}
 	failed := submit("import", [2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
-		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."})
+		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."}, [2]string{"time_minutes", "40"})
 	assertContainsInOrder(t, failed.Body.String(), `href="/?tab=import" aria-current="page"`, "recipe name is required",
-		`action="/api/recipes?tab=import"`, `aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
+		`action="/api/recipes?tab=import"`, `name="time_minutes" type="number" min="1" value="40"`,
+		`aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
 		"Slice finely.</textarea>")
 	failedAdd := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"method_step[]", "Slice finely."})
 	assertContainsInOrder(t, failedAdd.Body.String(), `href="/?tab=add" aria-current="page"`, "at least one ingredient is required",
@@ -110,7 +114,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 
 	fields := [][2]string{
 		{"name", "Example dish"}, {"source_url", source}, {"ingredient_name[]", "1 onion"},
-		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."},
+		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."}, {"time_minutes", "40"},
 	}
 	if response := submit("import", fields...); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
 		t.Fatalf("save = %d, %q", response.Code, response.Header().Get("Location"))
@@ -128,7 +132,8 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("recipe page status = %d", page.Code)
 	}
-	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `form="todoist-ingredients">Add to Todoist</button>`,
+	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `Time to make: 40 min`,
+		`form="todoist-ingredients">Add to Todoist</button>`,
 		`href="/?edit=`+id+`">Edit</a>`, `href="`+source+`">Open Original</a>`,
 		`action="/api/recipes/`+id+`/delete"`, `>Remove</button>`, `src="/uploads/example.jpg"`,
 		`action="/api/push/`+id+`?view=detail"`, `name="ingredient_idx[]" value="0" checked> <span>1 onion</span>`,
@@ -144,11 +149,12 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 
 	dashboard = request(httptest.NewRequest(http.MethodGet, "/?edit="+id, nil)).Body.String()
 	assertContainsInOrder(t, dashboard, `href="/recipes/`+id+`">View Recipe</a>`, "</article>",
-		`id="edit-modal-`+id+`" data-recipe-edit-modal`, "Slice finely.", "Fry &amp; serve.")
+		`id="edit-modal-`+id+`" data-recipe-edit-modal`,
+		`name="time_minutes" type="number" min="1" value="40"`, "Slice finely.", "Fry &amp; serve.")
 	_, card, _ := strings.Cut(dashboard, `<article class="card">`)
 	card, _, _ = strings.Cut(card, "</article>")
 	assertContainsInOrder(t, card, `class="recipe-photo-link" href="/recipes/`+id+`"`, `src="/uploads/example.jpg"`,
-		`href="/recipes/`+id+`">Example dish</a>`, `>View Recipe</a>`)
+		`href="/recipes/`+id+`">Example dish</a>`, `>40 min</span>`, `>View Recipe</a>`)
 	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 1 ||
 		!strings.Contains(card, ">View Recipe</a>") || !strings.Contains(card, ">Add to Todoist</button>") {
 		t.Fatalf("expected linked photo and title, View Recipe and Add to Todoist on the card: %s", card)

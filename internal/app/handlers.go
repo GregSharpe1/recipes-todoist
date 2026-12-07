@@ -81,6 +81,9 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	data.ReviewImport = true
 	data.PrefillName = imported.Name
 	data.PrefillMethod = imported.Method
+	if imported.TimeMinutes > 0 {
+		data.PrefillTime = strconv.Itoa(imported.TimeMinutes)
+	}
 	data.PrefillSourceURL = imported.SourceURL
 	data.PrefillImageURL = resolveImportedImageURL(imported.SourceURL, imported.ImageURL)
 	for _, ingredient := range imported.Ingredients {
@@ -112,6 +115,7 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 			SourceLabel:          sourceLabelForURL(recipe.SourceURL),
 			Ingredients:          recipe.Ingredients,
 			Method:               recipe.Method,
+			TimeMinutes:          recipe.TimeMinutes,
 			QRPath:               "/qr/" + recipe.ID,
 			PushPath:             "/api/push/" + recipe.ID,
 			UpdatePhotoPath:      "/api/recipes/" + recipe.ID + "/photo",
@@ -277,6 +281,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	sourceURL := strings.TrimSpace(r.FormValue("source_url"))
 	importedImageURL := strings.TrimSpace(r.FormValue("imported_image_url"))
 	method := parseMethodFields(r.Form["method_step[]"])
+	timeInput := strings.TrimSpace(r.FormValue("time_minutes"))
 	saveError := func(message string) {
 		if !fromRecipeForm {
 			a.redirectError(w, r, message)
@@ -286,9 +291,15 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		data := indexData{
 			ActiveTab: tab, Error: message, ReviewImport: tab == "import", ImportURL: sourceURL,
 			PrefillName: name, PrefillSourceURL: sourceURL, PrefillImageURL: importedImageURL, PrefillMethod: method,
+			PrefillTime: timeInput,
 		}
 		data.PrefillRows = prefillIngredientRows(r.Form["ingredient_name[]"], r.Form["ingredient_measurement[]"])
 		a.renderIndex(w, data)
+	}
+	timeMinutes, err := parseRecipeTime(timeInput)
+	if err != nil {
+		saveError(err.Error())
+		return
 	}
 	if sourceURL != "" {
 		u, err := url.Parse(sourceURL)
@@ -346,6 +357,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		SourceURL:   sourceURL,
 		Ingredients: ingredients,
 		Method:      method,
+		TimeMinutes: timeMinutes,
 	}
 
 	inserted, err := a.insertRecipe(r.Context(), recipe)
@@ -547,21 +559,25 @@ func (a *App) saveIngredientsHandler(w http.ResponseWriter, r *http.Request) {
 
 	ingredients := parseIngredientTextFields(r.Form["ingredient_text[]"])
 	methodValues, methodSubmitted := r.Form["method_step[]"]
-	method := parseMethodFields(methodValues)
+	var method []string
+	if methodSubmitted {
+		method = parseMethodFields(methodValues)
+	}
 	if len(ingredients) == 0 {
 		a.redirectError(w, r, "at least one ingredient is required")
 		return
 	}
-	if !methodSubmitted {
-		recipe, err := a.getRecipeByID(r.Context(), recipeID)
+	var timeMinutes *int
+	if r.PostForm.Has("time_minutes") {
+		minutes, err := parseRecipeTime(r.PostForm.Get("time_minutes"))
 		if err != nil {
-			a.redirectError(w, r, "failed to load recipe")
+			a.redirectError(w, r, err.Error())
 			return
 		}
-		method = recipe.Method
+		timeMinutes = &minutes
 	}
 
-	if err := a.updateRecipeIngredientsAndMethod(r.Context(), recipeID, ingredients, method); err != nil {
+	if err := a.updateRecipeDetails(r.Context(), recipeID, ingredients, method, timeMinutes); err != nil {
 		a.redirectError(w, r, "failed to save recipe")
 		return
 	}

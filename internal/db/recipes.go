@@ -15,6 +15,7 @@ type Recipe struct {
 	SourceURL   string
 	Ingredients []string
 	Method      []string
+	TimeMinutes int
 }
 
 type RegularList struct {
@@ -26,7 +27,7 @@ type RegularList struct {
 
 func (r *Repository) ListRecipes(ctx context.Context) ([]Recipe, error) {
 	const q = `
-SELECT id, name, image_path, source_url, ingredients_json, method_json
+SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes
 FROM recipes
 WHERE deleted_at IS NULL
 ORDER BY created_at DESC, id DESC`
@@ -42,7 +43,7 @@ ORDER BY created_at DESC, id DESC`
 		var recipe Recipe
 		var rawIngredients []byte
 		var rawMethod []byte
-		if err := rows.Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod); err != nil {
+		if err := rows.Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes); err != nil {
 			return nil, err
 		}
 		ingredients, err := decodeIngredients(rawIngredients)
@@ -80,14 +81,14 @@ var ErrRecipeNotFound = errors.New("recipe not found")
 
 func (r *Repository) GetRecipeByID(ctx context.Context, id string) (Recipe, error) {
 	const q = `
-SELECT id, name, image_path, source_url, ingredients_json, method_json
+SELECT id, name, image_path, source_url, ingredients_json, method_json, time_minutes
 FROM recipes
 WHERE id = $1 AND deleted_at IS NULL`
 
 	var recipe Recipe
 	var rawIngredients []byte
 	var rawMethod []byte
-	err := r.db.QueryRowContext(ctx, q, id).Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod)
+	err := r.db.QueryRowContext(ctx, q, id).Scan(&recipe.ID, &recipe.Name, &recipe.ImagePath, &recipe.SourceURL, &rawIngredients, &rawMethod, &recipe.TimeMinutes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Recipe{}, ErrRecipeNotFound
 	}
@@ -118,11 +119,11 @@ func (r *Repository) InsertRecipe(ctx context.Context, recipe Recipe) (bool, err
 	}
 
 	const q = `
-INSERT INTO recipes (id, name, image_path, source_url, ingredients_json, method_json)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO recipes (id, name, image_path, source_url, ingredients_json, method_json, time_minutes)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (id) DO NOTHING`
 
-	result, err := r.db.ExecContext(ctx, q, recipe.ID, recipe.Name, recipe.ImagePath, recipe.SourceURL, rawIngredients, rawMethod)
+	result, err := r.db.ExecContext(ctx, q, recipe.ID, recipe.Name, recipe.ImagePath, recipe.SourceURL, rawIngredients, rawMethod, recipe.TimeMinutes)
 	if err != nil {
 		return false, err
 	}
@@ -190,16 +191,27 @@ WHERE id = $1 AND deleted_at IS NULL`
 	return nil
 }
 
-// UpdateRecipeIngredientsAndMethod persists the two editable recipe lists as
-// one unit so a failed edit cannot leave them out of sync.
 func (r *Repository) UpdateRecipeIngredientsAndMethod(ctx context.Context, id string, ingredients, method []string) error {
+	if method == nil {
+		method = []string{}
+	}
+	return r.UpdateRecipeDetails(ctx, id, ingredients, method, nil)
+}
+
+// UpdateRecipeDetails saves the editable fields together. A nil time preserves
+// the current value; a nil method preserves the current method.
+func (r *Repository) UpdateRecipeDetails(ctx context.Context, id string, ingredients, method []string, timeMinutes *int) error {
 	rawIngredients, err := json.Marshal(normalizeIngredientStrings(ingredients))
 	if err != nil {
 		return err
 	}
-	rawMethod, err := json.Marshal(normalizeMethod(method))
-	if err != nil {
-		return err
+	var rawMethod any
+	if method != nil {
+		encoded, err := json.Marshal(normalizeMethod(method))
+		if err != nil {
+			return err
+		}
+		rawMethod = encoded
 	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -210,9 +222,9 @@ func (r *Repository) UpdateRecipeIngredientsAndMethod(ctx context.Context, id st
 
 	const q = `
 UPDATE recipes
-SET ingredients_json = $2, method_json = $3
+SET ingredients_json = $2, method_json = COALESCE($3, method_json), time_minutes = COALESCE($4, time_minutes)
 WHERE id = $1 AND deleted_at IS NULL`
-	result, err := tx.ExecContext(ctx, q, id, rawIngredients, rawMethod)
+	result, err := tx.ExecContext(ctx, q, id, rawIngredients, rawMethod, timeMinutes)
 	if err != nil {
 		return err
 	}

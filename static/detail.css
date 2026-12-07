@@ -106,6 +106,9 @@
 
 .detail-edit input[type="text"] { width: 100%; min-width: 0; color: var(--ink); background: #fcfdfb; }
 .detail-edit .cover-picker { margin-top: 1rem; }
+.detail-edit .cover-options {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 7rem));
+}
 .detail-edit button, .detail-edit-actions a { cursor: pointer; font-weight: 650; }
 .detail-edit button:disabled { cursor: default; opacity: 0.5; }
 .detail-edit .secondary, .detail-edit-actions a { background: var(--surface); color: var(--ink); }

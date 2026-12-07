@@ -20,6 +20,7 @@
       <div class="detail-heading">
         <p class="eyebrow">Cookbook</p>
         <h1 class="display-title">{{.Name}}</h1>
+        {{if .TimeMinutes}}<p>Time to make: {{.TimeMinutes}} min</p>{{end}}
         <div class="detail-actions" role="group" aria-label="Recipe actions">
           {{if .Ingredients}}<button class="button" type="submit" form="todoist-ingredients">Add to Todoist</button>{{end}}
           <a href="/?edit={{.ID}}">Edit</a>
