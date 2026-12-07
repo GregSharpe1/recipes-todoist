@@ -18,11 +18,14 @@ import (
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 	tab := currentTab(r)
-	favouritesOnly := tab == "recipes" && r.URL.Query().Get("favourites") == "1"
+	var filter string
+	if tab == "recipes" {
+		filter = currentRecipeFilter(r.URL.Query())
+	}
 	var data indexData
 	if tab == "recipes" || tab == "regular" {
 		var err error
-		data, err = a.buildIndexData(r.Context(), favouritesOnly)
+		data, err = a.buildIndexData(r.Context(), filter)
 		if err != nil {
 			http.Error(w, "failed to load recipes", http.StatusInternalServerError)
 			return
@@ -96,7 +99,7 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	a.renderIndex(w, data)
 }
 
-func (a *App) buildIndexData(ctx context.Context, favouritesOnly bool) (indexData, error) {
+func (a *App) buildIndexData(ctx context.Context, filter string) (indexData, error) {
 	recipes, err := a.listRecipes(ctx)
 	if err != nil {
 		return indexData{}, err
@@ -106,9 +109,9 @@ func (a *App) buildIndexData(ctx context.Context, favouritesOnly bool) (indexDat
 		return indexData{}, err
 	}
 
-	data := indexData{FavouritesOnly: favouritesOnly}
+	data := indexData{RecipeFilter: filter}
 	for _, recipe := range recipes {
-		if favouritesOnly && !recipe.Favourite {
+		if !matchesRecipeFilter(recipe, filter) {
 			continue
 		}
 		data.Recipes = append(data.Recipes, recipeCard{
@@ -140,6 +143,33 @@ func (a *App) buildIndexData(ctx context.Context, favouritesOnly bool) (indexDat
 	return data, nil
 }
 
+func currentRecipeFilter(query url.Values) string {
+	if query.Get("favourites") == "1" {
+		return "favourites"
+	}
+	switch filter := query.Get("time"); filter {
+	case "under-30", "30-60", "over-60":
+		return filter
+	default:
+		return ""
+	}
+}
+
+func matchesRecipeFilter(recipe Recipe, filter string) bool {
+	switch filter {
+	case "favourites":
+		return recipe.Favourite
+	case "under-30":
+		return recipe.TimeMinutes > 0 && recipe.TimeMinutes < 30
+	case "30-60":
+		return recipe.TimeMinutes >= 30 && recipe.TimeMinutes <= 60
+	case "over-60":
+		return recipe.TimeMinutes > 60
+	default:
+		return true
+	}
+}
+
 func (a *App) setRecipeFavouriteHandler(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid favourite form", http.StatusBadRequest)
@@ -163,8 +193,10 @@ func (a *App) setRecipeFavouriteHandler(w http.ResponseWriter, r *http.Request) 
 	destination := "/"
 	if query.Get("view") == "detail" {
 		destination = "/recipes/" + url.PathEscape(id)
-	} else if query.Get("favourites") == "1" {
+	} else if filter := currentRecipeFilter(query); filter == "favourites" {
 		destination = "/?favourites=1"
+	} else if filter != "" {
+		destination = "/?time=" + filter
 	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }

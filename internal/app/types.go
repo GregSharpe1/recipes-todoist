@@ -39,7 +39,7 @@ type indexData struct {
 	Recipes          []recipeCard
 	RegularLists     []regularListCard
 	ActiveTab        string
-	FavouritesOnly   bool
+	RecipeFilter     string
 	Error            string
 	Notice           string
 	Warnings         []string

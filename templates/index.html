@@ -730,8 +730,11 @@
 
     {{if eq .ActiveTab "recipes"}}
     <nav class="tabs section-tabs" aria-label="Filter recipes">
-      <a class="tab-link" href="/"{{if not .FavouritesOnly}} aria-current="page"{{end}}>All recipes</a>
-      <a class="tab-link" href="/?favourites=1"{{if .FavouritesOnly}} aria-current="page"{{end}}>Favourites</a>
+      <a class="tab-link" href="/"{{if not .RecipeFilter}} aria-current="page"{{end}}>All recipes</a>
+      <a class="tab-link" href="/?favourites=1"{{if eq .RecipeFilter "favourites"}} aria-current="page"{{end}}>Favourites</a>
+      <a class="tab-link" href="/?time=under-30"{{if eq .RecipeFilter "under-30"}} aria-current="page"{{end}}>&lt; 30 min</a>
+      <a class="tab-link" href="/?time=30-60"{{if eq .RecipeFilter "30-60"}} aria-current="page"{{end}}>30–60 min</a>
+      <a class="tab-link" href="/?time=over-60"{{if eq .RecipeFilter "over-60"}} aria-current="page"{{end}}>&gt; 60 min</a>
     </nav>
     <section class="recipes">
       {{range .Recipes}}
@@ -748,7 +751,7 @@
             </svg>
           </div>
           {{end}}
-          <form class="favourite-control" method="post" action="/api/recipes/{{.ID}}/favourite{{if $.FavouritesOnly}}?favourites=1{{end}}">
+          <form class="favourite-control" method="post" action="/api/recipes/{{.ID}}/favourite{{if eq $.RecipeFilter "favourites"}}?favourites=1{{else if $.RecipeFilter}}?time={{$.RecipeFilter}}{{end}}">
             {{template "favourite-star" .}}
           </form>
         </div>
@@ -862,8 +865,10 @@
         </div>
       </div>
       {{else}}
-      {{if .FavouritesOnly}}
+      {{if eq .RecipeFilter "favourites"}}
       <article class="panel empty">No favourites yet. <a href="/">View all recipes</a> and star the ones you want to keep here.</article>
+      {{else if .RecipeFilter}}
+      <article class="panel empty">No recipes in this time range. <a href="/">View all recipes</a>.</article>
       {{else}}
       <article class="panel empty">No recipes yet. <a href="/?tab=add">Add your first recipe</a> or <a href="/?tab=import">import one</a>.</article>
       {{end}}

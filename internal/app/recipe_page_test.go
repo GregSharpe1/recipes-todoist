@@ -209,6 +209,39 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	filtered = request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
 	assertContainsInOrder(t, filtered, "No favourites yet.")
 
+	const under30Path = "/?time=under-30"
+	filtered = request(httptest.NewRequest(http.MethodGet, under30Path, nil)).Body.String()
+	assertContainsInOrder(t, filtered, "No recipes in this time range.")
+	for _, recipe := range []Recipe{
+		{ID: "quick", Name: "Quick dish", TimeMinutes: 29},
+		{ID: "thirty", Name: "Thirty-minute dish", TimeMinutes: 30},
+		{ID: "sixty", Name: "Sixty-minute dish", TimeMinutes: 60},
+		{ID: "slow", Name: "Slow dish", TimeMinutes: 61},
+	} {
+		if inserted, err := app.insertRecipe(context.Background(), recipe); err != nil || !inserted {
+			t.Fatalf("insert recipe %s = %v, %v", recipe.ID, inserted, err)
+		}
+	}
+	for _, filter := range []struct {
+		path  string
+		cards []string
+	}{
+		{under30Path, []string{"quick"}},
+		{"/?time=30-60", []string{"thirty", "sixty", id}},
+		{"/?time=over-60", []string{"slow"}},
+	} {
+		page := request(httptest.NewRequest(http.MethodGet, filter.path, nil)).Body.String()
+		assertContainsInOrder(t, page, `href="`+filter.path+`" aria-current="page"`)
+		if count := strings.Count(page, `<article class="card">`); count != len(filter.cards) {
+			t.Fatalf("filter %s returned %d cards, want %d", filter.path, count, len(filter.cards))
+		}
+		for _, cardID := range filter.cards {
+			assertContainsInOrder(t, page, `action="/api/recipes/`+cardID+`/favourite`+strings.TrimPrefix(filter.path, "/")+`"`,
+				`class="card-title-link" href="/recipes/`+cardID+`"`)
+		}
+	}
+	setFavourite("/api/recipes/quick/favourite?time=under-30", "1", under30Path)
+
 	const listID = "staples"
 	inserted, err := app.insertRegularList(context.Background(), RegularList{
 		ID: listID, Name: "Cupboard Staples", Items: []string{"Tea & coffee", "Rice"},
