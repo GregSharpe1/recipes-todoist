@@ -186,17 +186,21 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 			t.Fatalf("set favourite = %d, %q; want redirect to %s", response.Code, response.Header().Get("Location"), destination)
 		}
 	}
-	assertContainsInOrder(t, card, `action="`+favouritePath+`"`, `aria-label="Favourite: Example dish" aria-pressed="false"`)
+	assertContainsInOrder(t, card, `class="recipe-media"`, `src="/uploads/example.jpg"`,
+		`class="favourite-control" method="post" action="`+favouritePath+`"`,
+		`aria-label="Favourite: Example dish" aria-pressed="false"`, `class="card-body"`)
 	setFavourite(favouritePath, "1", "/")
 	setFavourite(favouritePath, "1", "/") // A repeated submission doesn't toggle the star back.
 	filtered := request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
-	assertContainsInOrder(t, filtered, `href="/?favourites=1" aria-current="page"`, `">Example dish</a></h3>`,
-		`action="`+favouritePath+`?favourites=1"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
+	assertContainsInOrder(t, filtered, `href="/?favourites=1" aria-current="page"`,
+		`action="`+favouritePath+`?favourites=1"`, `aria-label="Favourite: Example dish" aria-pressed="true"`,
+		`">Example dish</a></h3>`)
 	if strings.Contains(filtered, "Manual recipe") {
 		t.Fatal("favourites filter included an unstarred recipe")
 	}
 	detail := request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
-	assertContainsInOrder(t, detail, `action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
+	assertContainsInOrder(t, detail, `class="recipe-media"`, `src="/uploads/example.jpg"`,
+		`action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
 	setFavourite(favouritePath+"?view=detail", "0", detailPath)
 	detail = request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
 	assertContainsInOrder(t, detail, `action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="false"`)

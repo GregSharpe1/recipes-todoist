@@ -736,25 +736,25 @@
     <section class="recipes">
       {{range .Recipes}}
       <article class="card">
-        {{if .ImagePath}}
-        <a class="recipe-photo-link" href="/recipes/{{.ID}}" aria-label="View recipe: {{.Name}}">
-          <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
-        </a>
-        {{else}}
-        <div class="recipe-photo-placeholder" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 11h16a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Zm4 9h8M9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5"/>
-          </svg>
+        <div class="recipe-media">
+          {{if .ImagePath}}
+          <a class="recipe-photo-link" href="/recipes/{{.ID}}" aria-label="View recipe: {{.Name}}">
+            <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
+          </a>
+          {{else}}
+          <div class="recipe-photo-placeholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 11h16a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Zm4 9h8M9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5"/>
+            </svg>
+          </div>
+          {{end}}
+          <form class="favourite-control" method="post" action="/api/recipes/{{.ID}}/favourite{{if $.FavouritesOnly}}?favourites=1{{end}}">
+            {{template "favourite-star" .}}
+          </form>
         </div>
-        {{end}}
         <div class="card-body">
           <div class="title-row">
-            <div class="recipe-title-row">
-              <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
-              <form method="post" action="/api/recipes/{{.ID}}/favourite{{if $.FavouritesOnly}}?favourites=1{{end}}">
-                {{template "favourite-star" .}}
-              </form>
-            </div>
+            <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
             {{if .TimeMinutes}}<span class="time-badge">{{.TimeMinutes}} min</span>{{end}}
           </div>
           <div class="recipe-card-actions">
