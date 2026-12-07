@@ -15,8 +15,6 @@ type recipeCard struct {
 	ID                   string
 	Name                 string
 	ImagePath            string
-	SourceURL            string
-	SourceLabel          string
 	Ingredients          []string
 	Method               []string
 	TimeMinutes          int

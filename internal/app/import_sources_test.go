@@ -15,28 +15,6 @@ func TestParseMethodFieldsNormalizesWithoutRemovingDuplicates(t *testing.T) {
 	}
 }
 
-func TestSourceLabelForBBCFoodURL(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name  string
-		url   string
-		label string
-	}{
-		{name: "www", url: "https://www.bbc.co.uk/food/recipes/prawn_linguine_02687", label: "BBC Food"},
-		{name: "bare host", url: "https://bbc.co.uk/food/recipes/prawn_linguine_02687", label: "BBC Food"},
-		{name: "lookalike", url: "https://www.bbc.co.uk.evil.test/food/recipes/prawn_linguine_02687", label: ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := sourceLabelForURL(tt.url); got != tt.label {
-				t.Fatalf("sourceLabelForURL(%q) = %q, want %q", tt.url, got, tt.label)
-			}
-		})
-	}
-}
-
 func TestBBCImageHostAllowlist(t *testing.T) {
 	t.Parallel()
 

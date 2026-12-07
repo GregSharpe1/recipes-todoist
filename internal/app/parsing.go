@@ -260,24 +260,6 @@ func isUnitToken(token string) bool {
 	return ok
 }
 
-func sourceLabelForURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return ""
-	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	switch host {
-	case "gousto.co.uk", "www.gousto.co.uk":
-		return "Gousto"
-	case "bbcgoodfood.com", "www.bbcgoodfood.com":
-		return "BBC Good Food"
-	case "bbc.co.uk", "www.bbc.co.uk":
-		return "BBC Food"
-	default:
-		return ""
-	}
-}
-
 func resolveImportedImageURL(sourceURL, imageURL string) string {
 	imageURL = strings.TrimSpace(imageURL)
 	if imageURL == "" {

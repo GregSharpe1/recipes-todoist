@@ -65,7 +65,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		}
 		return response.Body.String()
 	}
-	const source = "https://example.com/with-method"
+	const source = "https://www.bbc.co.uk/food/recipes/with-method"
 	dashboard := request(httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	if strings.Contains(dashboard, `action="/api/import"`) || strings.Contains(dashboard, `action="/api/recipes?tab=add"`) {
 		t.Fatal("dashboard must not contain either recipe form")
@@ -161,6 +161,9 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
+	}
+	if strings.Contains(card, "Imported from") {
+		t.Fatal("recipe card must not show an import source badge")
 	}
 
 	manualSave := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"ingredient_name[]", "1 onion"})

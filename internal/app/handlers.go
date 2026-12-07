@@ -111,8 +111,6 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 			ID:                   recipe.ID,
 			Name:                 recipe.Name,
 			ImagePath:            recipe.ImagePath,
-			SourceURL:            recipe.SourceURL,
-			SourceLabel:          sourceLabelForURL(recipe.SourceURL),
 			Ingredients:          recipe.Ingredients,
 			Method:               recipe.Method,
 			TimeMinutes:          recipe.TimeMinutes,
