@@ -18,10 +18,14 @@ import (
 
 func (a *App) indexHandler(w http.ResponseWriter, r *http.Request) {
 	tab := currentTab(r)
+	var filter string
+	if tab == "recipes" {
+		filter = currentRecipeFilter(r.URL.Query())
+	}
 	var data indexData
 	if tab == "recipes" || tab == "regular" {
 		var err error
-		data, err = a.buildIndexData(r.Context())
+		data, err = a.buildIndexData(r.Context(), filter)
 		if err != nil {
 			http.Error(w, "failed to load recipes", http.StatusInternalServerError)
 			return
@@ -81,6 +85,9 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	data.ReviewImport = true
 	data.PrefillName = imported.Name
 	data.PrefillMethod = imported.Method
+	if imported.TimeMinutes > 0 {
+		data.PrefillTime = strconv.Itoa(imported.TimeMinutes)
+	}
 	data.PrefillSourceURL = imported.SourceURL
 	data.PrefillImageURL = resolveImportedImageURL(imported.SourceURL, imported.ImageURL)
 	for _, ingredient := range imported.Ingredients {
@@ -92,7 +99,7 @@ func (a *App) importRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	a.renderIndex(w, data)
 }
 
-func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
+func (a *App) buildIndexData(ctx context.Context, filter string) (indexData, error) {
 	recipes, err := a.listRecipes(ctx)
 	if err != nil {
 		return indexData{}, err
@@ -102,16 +109,19 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 		return indexData{}, err
 	}
 
-	data := indexData{}
+	data := indexData{RecipeFilter: filter}
 	for _, recipe := range recipes {
+		if !matchesRecipeFilter(recipe, filter) {
+			continue
+		}
 		data.Recipes = append(data.Recipes, recipeCard{
 			ID:                   recipe.ID,
 			Name:                 recipe.Name,
 			ImagePath:            recipe.ImagePath,
-			SourceURL:            recipe.SourceURL,
-			SourceLabel:          sourceLabelForURL(recipe.SourceURL),
 			Ingredients:          recipe.Ingredients,
 			Method:               recipe.Method,
+			TimeMinutes:          recipe.TimeMinutes,
+			Favourite:            recipe.Favourite,
 			QRPath:               "/qr/" + recipe.ID,
 			PushPath:             "/api/push/" + recipe.ID,
 			UpdatePhotoPath:      "/api/recipes/" + recipe.ID + "/photo",
@@ -131,6 +141,64 @@ func (a *App) buildIndexData(ctx context.Context) (indexData, error) {
 	}
 
 	return data, nil
+}
+
+func currentRecipeFilter(query url.Values) string {
+	if query.Get("favourites") == "1" {
+		return "favourites"
+	}
+	switch filter := query.Get("time"); filter {
+	case "under-30", "30-60", "over-60":
+		return filter
+	default:
+		return ""
+	}
+}
+
+func matchesRecipeFilter(recipe Recipe, filter string) bool {
+	switch filter {
+	case "favourites":
+		return recipe.Favourite
+	case "under-30":
+		return recipe.TimeMinutes > 0 && recipe.TimeMinutes < 30
+	case "30-60":
+		return recipe.TimeMinutes >= 30 && recipe.TimeMinutes <= 60
+	case "over-60":
+		return recipe.TimeMinutes > 60
+	default:
+		return true
+	}
+}
+
+func (a *App) setRecipeFavouriteHandler(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid favourite form", http.StatusBadRequest)
+		return
+	}
+	value := r.PostForm.Get("favourite")
+	if value != "0" && value != "1" {
+		http.Error(w, "invalid favourite value", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.repo.SetRecipeFavourite(r.Context(), id, value == "1"); err != nil {
+		if errors.Is(err, db.ErrRecipeNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "failed to save favourite", http.StatusInternalServerError)
+		return
+	}
+	query := r.URL.Query()
+	destination := "/"
+	if query.Get("view") == "detail" {
+		destination = "/recipes/" + url.PathEscape(id)
+	} else if filter := currentRecipeFilter(query); filter == "favourites" {
+		destination = "/?favourites=1"
+	} else if filter != "" {
+		destination = "/?time=" + filter
+	}
+	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
 func (a *App) createRegularListHandler(w http.ResponseWriter, r *http.Request) {
@@ -277,6 +345,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 	sourceURL := strings.TrimSpace(r.FormValue("source_url"))
 	importedImageURL := strings.TrimSpace(r.FormValue("imported_image_url"))
 	method := parseMethodFields(r.Form["method_step[]"])
+	timeInput := strings.TrimSpace(r.FormValue("time_minutes"))
 	saveError := func(message string) {
 		if !fromRecipeForm {
 			a.redirectError(w, r, message)
@@ -286,9 +355,15 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		data := indexData{
 			ActiveTab: tab, Error: message, ReviewImport: tab == "import", ImportURL: sourceURL,
 			PrefillName: name, PrefillSourceURL: sourceURL, PrefillImageURL: importedImageURL, PrefillMethod: method,
+			PrefillTime: timeInput,
 		}
 		data.PrefillRows = prefillIngredientRows(r.Form["ingredient_name[]"], r.Form["ingredient_measurement[]"])
 		a.renderIndex(w, data)
+	}
+	timeMinutes, err := parseRecipeTime(timeInput)
+	if err != nil {
+		saveError(err.Error())
+		return
 	}
 	if sourceURL != "" {
 		u, err := url.Parse(sourceURL)
@@ -346,6 +421,7 @@ func (a *App) createRecipeHandler(w http.ResponseWriter, r *http.Request) {
 		SourceURL:   sourceURL,
 		Ingredients: ingredients,
 		Method:      method,
+		TimeMinutes: timeMinutes,
 	}
 
 	inserted, err := a.insertRecipe(r.Context(), recipe)
@@ -547,21 +623,25 @@ func (a *App) saveIngredientsHandler(w http.ResponseWriter, r *http.Request) {
 
 	ingredients := parseIngredientTextFields(r.Form["ingredient_text[]"])
 	methodValues, methodSubmitted := r.Form["method_step[]"]
-	method := parseMethodFields(methodValues)
+	var method []string
+	if methodSubmitted {
+		method = parseMethodFields(methodValues)
+	}
 	if len(ingredients) == 0 {
 		a.redirectError(w, r, "at least one ingredient is required")
 		return
 	}
-	if !methodSubmitted {
-		recipe, err := a.getRecipeByID(r.Context(), recipeID)
+	var timeMinutes *int
+	if r.PostForm.Has("time_minutes") {
+		minutes, err := parseRecipeTime(r.PostForm.Get("time_minutes"))
 		if err != nil {
-			a.redirectError(w, r, "failed to load recipe")
+			a.redirectError(w, r, err.Error())
 			return
 		}
-		method = recipe.Method
+		timeMinutes = &minutes
 	}
 
-	if err := a.updateRecipeIngredientsAndMethod(r.Context(), recipeID, ingredients, method); err != nil {
+	if err := a.updateRecipeDetails(r.Context(), recipeID, ingredients, method, timeMinutes); err != nil {
 		a.redirectError(w, r, "failed to save recipe")
 		return
 	}

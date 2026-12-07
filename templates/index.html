@@ -68,6 +68,19 @@
       margin-bottom: 1rem;
     }
 
+    .recipe-filters {
+      max-width: 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+
+    .recipe-filters .tab-link {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    .recipe-filters .tab-link:focus-visible { outline-offset: -2px; }
+
     .tab-link {
       display: inline-flex;
       align-items: center;
@@ -167,7 +180,7 @@
 
     input, textarea, button, .link-btn { font: inherit; }
 
-    input[type="text"], textarea, input[type="file"] {
+    input[type="text"], input[type="number"], textarea, input[type="file"] {
       width: 100%;
       min-width: 0;
       border: 1px solid var(--line);
@@ -179,7 +192,7 @@
       transition: border-color 120ms ease, box-shadow 120ms ease;
     }
 
-    input[type="text"], input[type="file"] { height: var(--control-height); }
+    input[type="text"], input[type="number"], input[type="file"] { height: var(--control-height); }
 
     input[type="file"]::file-selector-button {
       margin-inline-end: 0.5rem;
@@ -192,7 +205,7 @@
       cursor: pointer;
     }
 
-    input[type="text"]:focus, textarea:focus, input[type="file"]:focus {
+    input[type="text"]:focus, input[type="number"]:focus, textarea:focus, input[type="file"]:focus {
       border-color: var(--primary);
       box-shadow: 0 0 0 3px #1f574420;
       outline: none;
@@ -342,7 +355,7 @@
       gap: 0.55rem;
     }
 
-    .source-badge {
+    .time-badge {
       display: inline-flex;
       align-items: center;
       padding: 0.2rem 0.55rem;
@@ -656,6 +669,10 @@
             <label for="photo">Photo</label>
             <input id="photo" name="photo" type="file" accept="image/*">
           </div>
+          <div class="field">
+            <label for="time-minutes">Time to make in minutes (optional)</label>
+            <input id="time-minutes" name="time_minutes" type="number" min="1" value="{{.PrefillTime}}">
+          </div>
           <div class="field full">
             <label for="source-url">Original Recipe URL (optional)</label>
             <input id="source-url" name="source_url" type="text" placeholder="https://example.com/recipe/..." value="{{.PrefillSourceURL}}">
@@ -725,24 +742,36 @@
     {{end}}
 
     {{if eq .ActiveTab "recipes"}}
+    <nav class="tabs section-tabs recipe-filters" aria-label="Filter recipes">
+      <a class="tab-link" href="/"{{if not .RecipeFilter}} aria-current="page"{{end}}>All recipes</a>
+      <a class="tab-link" href="/?favourites=1"{{if eq .RecipeFilter "favourites"}} aria-current="page"{{end}}>Favourites</a>
+      <a class="tab-link" href="/?time=under-30"{{if eq .RecipeFilter "under-30"}} aria-current="page"{{end}}>&lt; 30 min</a>
+      <a class="tab-link" href="/?time=30-60"{{if eq .RecipeFilter "30-60"}} aria-current="page"{{end}}>30–60 min</a>
+      <a class="tab-link" href="/?time=over-60"{{if eq .RecipeFilter "over-60"}} aria-current="page"{{end}}>&gt; 60 min</a>
+    </nav>
     <section class="recipes">
       {{range .Recipes}}
       <article class="card">
-        {{if .ImagePath}}
-        <a class="recipe-photo-link" href="/recipes/{{.ID}}" aria-label="View recipe: {{.Name}}">
-          <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
-        </a>
-        {{else}}
-        <div class="recipe-photo-placeholder" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 11h16a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Zm4 9h8M9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5"/>
-          </svg>
+        <div class="recipe-media">
+          {{if .ImagePath}}
+          <a class="recipe-photo-link" href="/recipes/{{.ID}}" aria-label="View recipe: {{.Name}}">
+            <img class="recipe-photo" src="{{.ImagePath}}" alt="" loading="lazy">
+          </a>
+          {{else}}
+          <div class="recipe-photo-placeholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 11h16a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Zm4 9h8M9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5"/>
+            </svg>
+          </div>
+          {{end}}
+          <form class="favourite-control" method="post" action="/api/recipes/{{.ID}}/favourite{{if eq $.RecipeFilter "favourites"}}?favourites=1{{else if $.RecipeFilter}}?time={{$.RecipeFilter}}{{end}}">
+            {{template "favourite-star" .}}
+          </form>
         </div>
-        {{end}}
         <div class="card-body">
           <div class="title-row">
             <h3><a class="card-title-link" href="/recipes/{{.ID}}">{{.Name}}</a></h3>
-            {{if .SourceLabel}}<span class="source-badge">Imported from {{.SourceLabel}}</span>{{end}}
+            {{if .TimeMinutes}}<span class="time-badge">{{.TimeMinutes}} min</span>{{end}}
           </div>
           <div class="recipe-card-actions">
             <a class="link-btn" href="/recipes/{{.ID}}">View Recipe</a>
@@ -791,6 +820,10 @@
             {{end}}
           </section>
           <form class="edit-ingredients-form" data-edit-list-form data-input-name="ingredient_text[]" method="post" action="{{.SaveIngredientsPath}}">
+            <div class="field">
+              <label for="time-minutes-{{.ID}}">Time to make in minutes (optional)</label>
+              <input id="time-minutes-{{.ID}}" name="time_minutes" type="number" min="1" value="{{if .TimeMinutes}}{{.TimeMinutes}}{{end}}">
+            </div>
             <ul class="ingredient-edit-list" data-edit-list>
               {{range .Ingredients}}
               <li class="ingredient-edit-item">
@@ -845,7 +878,13 @@
         </div>
       </div>
       {{else}}
+      {{if eq .RecipeFilter "favourites"}}
+      <article class="panel empty">No favourites yet. <a href="/">View all recipes</a> and star the ones you want to keep here.</article>
+      {{else if .RecipeFilter}}
+      <article class="panel empty">No recipes in this time range. <a href="/">View all recipes</a>.</article>
+      {{else}}
       <article class="panel empty">No recipes yet. <a href="/?tab=add">Add your first recipe</a> or <a href="/?tab=import">import one</a>.</article>
+      {{end}}
       {{end}}
     </section>
     {{else if eq .ActiveTab "regular-add"}}
@@ -908,6 +947,15 @@
   <script src="/static/edit-list.js" defer></script>
   <script>
     (function () {
+      const filterBar = document.querySelector('.recipe-filters');
+      const activeFilter = filterBar?.querySelector('[aria-current="page"]');
+      if (activeFilter) {
+        const overflow = activeFilter.getBoundingClientRect().right - filterBar.getBoundingClientRect().right;
+        if (overflow > 0) {
+          filterBar.scrollLeft += overflow;
+        }
+      }
+
       const createBuilderRow = function (nameField, measurementField, namePlaceholder, measurementPlaceholder) {
         const row = document.createElement('div');
         row.className = 'ingredient-row';

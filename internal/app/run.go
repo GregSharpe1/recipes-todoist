@@ -80,6 +80,7 @@ func (app *App) routes() *http.ServeMux {
 	mux.Handle("POST /api/regular-lists", http.HandlerFunc(app.createRegularListHandler))
 	mux.Handle("POST /api/recipes/{id}/delete", http.HandlerFunc(app.deleteRecipeHandler))
 	mux.Handle("POST /api/recipes/{id}/restore", http.HandlerFunc(app.restoreRecipeHandler))
+	mux.Handle("POST /api/recipes/{id}/favourite", http.HandlerFunc(app.setRecipeFavouriteHandler))
 	mux.Handle("POST /api/regular-lists/{id}/delete", http.HandlerFunc(app.deleteRegularListHandler))
 	mux.Handle("POST /api/recipes/{id}/photo", http.HandlerFunc(app.updateRecipePhotoHandler))
 	mux.Handle("POST /api/recipes/{id}/photo/remove", http.HandlerFunc(app.removeRecipePhotoHandler))

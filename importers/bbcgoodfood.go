@@ -93,6 +93,7 @@ type bbcPostContent struct {
 		} `json:"ingredients"`
 	} `json:"ingredients"`
 	MethodSteps json.RawMessage `json:"methodSteps"`
+	Timing      json.RawMessage `json:"cookAndPrepTime"`
 }
 
 func parseBBCGoodFoodHTML(html string, targetServings int) (ImportedRecipe, error) {
@@ -100,6 +101,9 @@ func parseBBCGoodFoodHTML(html string, targetServings int) (ImportedRecipe, erro
 	if parsed, ok := parseBBCPostContentJSON(html, targetServings); ok {
 		if len(page.Method) > 0 {
 			parsed.Method = page.Method
+		}
+		if page.TimeMinutes > 0 {
+			parsed.TimeMinutes = page.TimeMinutes
 		}
 		return parsed, nil
 	}
@@ -171,6 +175,20 @@ func parseBBCPostContentJSON(html string, targetServings int) (ImportedRecipe, b
 	result := ImportedRecipe{
 		Name: name, Ingredients: ingredients, ImageURL: strings.TrimSpace(content.Image.URL),
 		Method: bbcPostMethod(content.MethodSteps),
+	}
+	var timing struct {
+		Total *int64 `json:"total"`
+		Prep  *int64 `json:"preparationMax"`
+		Cook  *int64 `json:"cookingMax"`
+	}
+	if json.Unmarshal(content.Timing, &timing) == nil {
+		count := func(seconds *int64) int64 {
+			if seconds == nil || *seconds > 86400*365 {
+				return -1
+			}
+			return *seconds
+		}
+		result.TimeMinutes = recipeTimeMinutes(count(timing.Total), count(timing.Prep), count(timing.Cook))
 	}
 	if targetServings == 2 {
 		servings := strings.ToLower(strings.TrimSpace(content.Servings))

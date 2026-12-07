@@ -19,7 +19,11 @@
     <header class="detail-hero{{if .ImagePath}} has-photo{{end}}">
       <div class="detail-heading">
         <p class="eyebrow">Cookbook</p>
-        <h1 class="display-title">{{.Name}}</h1>
+        <div class="recipe-title-row">
+          <h1 class="display-title">{{.Name}}</h1>
+          {{if not .ImagePath}}{{template "detail-favourite-control" .}}{{end}}
+        </div>
+        {{if .TimeMinutes}}<p>Time to make: {{.TimeMinutes}} min</p>{{end}}
         <div class="detail-actions" role="group" aria-label="Recipe actions">
           {{if .Ingredients}}<button class="button" type="submit" form="todoist-ingredients">Add to Todoist</button>{{end}}
           <a href="/?edit={{.ID}}">Edit</a>
@@ -29,7 +33,12 @@
           </form>
         </div>
       </div>
-      {{if .ImagePath}}<img class="detail-photo" src="{{.ImagePath}}" alt="{{.Name}}">{{end}}
+      {{if .ImagePath}}
+      <div class="recipe-media">
+        <img class="detail-photo" src="{{.ImagePath}}" alt="{{.Name}}">
+        {{template "detail-favourite-control" .}}
+      </div>
+      {{end}}
     </header>
     {{if .Error}}<p class="detail-feedback error" role="alert">{{.Error}}</p>{{end}}
     {{if .Notice}}<p class="detail-feedback" role="status">{{.Notice}}</p>{{end}}
@@ -62,3 +71,17 @@
   </main>
 </body>
 </html>
+
+{{define "favourite-star"}}
+<button class="favourite-star" type="submit" name="favourite" value="{{if .Favourite}}0{{else}}1{{end}}" aria-label="Favourite: {{.Name}}" aria-pressed="{{.Favourite}}">
+  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+    <polygon points="12,2.5 14.9,8.5 21.5,9.5 16.7,14.2 17.8,20.8 12,17.7 6.2,20.8 7.3,14.2 2.5,9.5 9.1,8.5"/>
+  </svg>
+</button>
+{{end}}
+
+{{define "detail-favourite-control"}}
+<form class="favourite-control" method="post" action="/api/recipes/{{.ID}}/favourite?view=detail">
+  {{template "favourite-star" .}}
+</form>
+{{end}}

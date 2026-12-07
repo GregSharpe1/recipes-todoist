@@ -63,6 +63,7 @@ go run .
 
 - Paste a `gousto.co.uk`, `bbcgoodfood.com`, or `bbc.co.uk/food/recipes` URL into the import field and click `Import Published Ingredients`.
 - The app prefills the Add Recipe form (name + ingredients) so you can review before saving.
+- When the source publishes a total time or both prep and cook times, the app prefills **Time to make** in minutes. You can change it before saving or leave it blank.
 - The app also prefills the source image preview and saves that image on recipe save if no manual photo is uploaded.
 - When a source explicitly provides a two-person variant, the importer uses it.
 - Otherwise, the app preserves the recipe's published ingredient quantities and shows a warning when they are not confirmed for two people.

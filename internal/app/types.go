@@ -15,10 +15,10 @@ type recipeCard struct {
 	ID                   string
 	Name                 string
 	ImagePath            string
-	SourceURL            string
-	SourceLabel          string
 	Ingredients          []string
 	Method               []string
+	TimeMinutes          int
+	Favourite            bool
 	QRPath               string
 	PushPath             string
 	UpdatePhotoPath      string
@@ -39,6 +39,7 @@ type indexData struct {
 	Recipes          []recipeCard
 	RegularLists     []regularListCard
 	ActiveTab        string
+	RecipeFilter     string
 	Error            string
 	Notice           string
 	Warnings         []string
@@ -46,6 +47,7 @@ type indexData struct {
 	PrefillName      string
 	PrefillRows      []prefillRow
 	PrefillMethod    []string
+	PrefillTime      string
 	PrefillSourceURL string
 	PrefillImageURL  string
 	ImportURL        string

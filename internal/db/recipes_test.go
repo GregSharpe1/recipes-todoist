@@ -27,7 +27,7 @@ func TestOpenFromEnvCreatesSQLiteDatabase(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaMigratesRecipesWithoutMethod(t *testing.T) {
+func TestEnsureSchemaMigratesLegacyRecipes(t *testing.T) {
 	db, err := sql.Open("sqlite", "file:recipes-legacy-test?mode=memory&cache=shared")
 	if err != nil {
 		t.Fatalf("sql.Open() error = %v", err)
@@ -43,11 +43,11 @@ func TestEnsureSchemaMigratesRecipesWithoutMethod(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create legacy schema: %v", err)
 	}
-	if err := EnsureSchema(context.Background(), db); err != nil {
-		t.Fatalf("EnsureSchema() error = %v", err)
-	}
 	if _, err := db.Exec(`INSERT INTO recipes (id, name, image_path, ingredients_json) VALUES ('legacy', 'Legacy', '', '[]')`); err != nil {
 		t.Fatalf("insert legacy recipe: %v", err)
+	}
+	if err := EnsureSchema(context.Background(), db); err != nil {
+		t.Fatalf("EnsureSchema() error = %v", err)
 	}
 
 	var method string
@@ -64,6 +64,12 @@ func TestEnsureSchemaMigratesRecipesWithoutMethod(t *testing.T) {
 	}
 	if len(recipe.Method) != 0 {
 		t.Fatalf("migrated recipe method = %#v, want empty", recipe.Method)
+	}
+	if recipe.TimeMinutes != 0 {
+		t.Fatalf("migrated recipe time = %d, want unset", recipe.TimeMinutes)
+	}
+	if recipe.Favourite {
+		t.Fatal("migrated recipe is marked as a favourite")
 	}
 }
 

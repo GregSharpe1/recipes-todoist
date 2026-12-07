@@ -17,6 +17,7 @@ type ImportedRecipe struct {
 	Name        string
 	Ingredients []string
 	Method      []string
+	TimeMinutes int
 	ImageURL    string
 	SourceURL   string
 	SourceName  string

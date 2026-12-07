@@ -34,6 +34,46 @@ a { color: var(--primary); }
   outline-offset: 3px;
 }
 
+.recipe-media { position: relative; }
+
+.recipe-media > .favourite-control {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  z-index: 1;
+}
+
+.favourite-control .favourite-star {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid #dce3d8;
+  border-radius: 50%;
+  background: var(--surface);
+  color: #627067;
+  box-shadow: 0 1px 5px #0003;
+  cursor: pointer;
+}
+
+.favourite-control .favourite-star:hover {
+  background: var(--surface-muted);
+}
+
+.favourite-star svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.favourite-star[aria-pressed="true"] svg {
+  fill: #f4ba37;
+  stroke: #8d5d00;
+}
+
 .cover-picker {
   grid-column: 1 / -1;
   min-width: 0;

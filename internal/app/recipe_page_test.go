@@ -28,6 +28,7 @@ func (reviewTestImporter) Import(_ context.Context, req importers.ImportRequest)
 	}
 	if strings.HasSuffix(req.URL, "/with-method") {
 		recipe.Method = []string{"Slice <thinly>.", "Fry & serve."}
+		recipe.TimeMinutes = 45
 	}
 	return recipe, nil
 }
@@ -64,7 +65,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		}
 		return response.Body.String()
 	}
-	const source = "https://example.com/with-method"
+	const source = "https://www.bbc.co.uk/food/recipes/with-method"
 	dashboard := request(httptest.NewRequest(http.MethodGet, "/", nil)).Body.String()
 	if strings.Contains(dashboard, `action="/api/import"`) || strings.Contains(dashboard, `action="/api/recipes?tab=add"`) {
 		t.Fatal("dashboard must not contain either recipe form")
@@ -79,9 +80,11 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	assertContainsInOrder(t, importRecipe(""), `href="/?tab=import" aria-current="page"`, "import URL is required", `action="/api/import"`)
 	assertContainsInOrder(t, importRecipe(source), "Published servings retained.", `action="/api/recipes?tab=import"`,
-		`id="method-builder"`, "Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
+		`name="time_minutes" type="number" min="1" value="45"`, `id="method-builder"`,
+		"Slice &lt;thinly&gt;.</textarea>", "Fry &amp; serve.</textarea>")
 	assertContainsInOrder(t, importRecipe("https://example.com/without-method"),
-		"Published servings retained.", "No method was imported; add it manually if needed.", `placeholder="Method step"></textarea>`)
+		"Published servings retained.", "No method was imported; add it manually if needed.",
+		`name="time_minutes" type="number" min="1" value=""`, `placeholder="Method step"></textarea>`)
 
 	submit := func(tab string, fields ...[2]string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -100,9 +103,10 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 		return request(req)
 	}
 	failed := submit("import", [2]string{"source_url", source}, [2]string{"ingredient_name[]", "onion"},
-		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."})
+		[2]string{"ingredient_measurement[]", "1"}, [2]string{"method_step[]", "Slice finely."}, [2]string{"time_minutes", "40"})
 	assertContainsInOrder(t, failed.Body.String(), `href="/?tab=import" aria-current="page"`, "recipe name is required",
-		`action="/api/recipes?tab=import"`, `aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
+		`action="/api/recipes?tab=import"`, `name="time_minutes" type="number" min="1" value="40"`,
+		`aria-label="Ingredient" value="onion"`, `aria-label="Measurement" value="1"`,
 		"Slice finely.</textarea>")
 	failedAdd := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"method_step[]", "Slice finely."})
 	assertContainsInOrder(t, failedAdd.Body.String(), `href="/?tab=add" aria-current="page"`, "at least one ingredient is required",
@@ -110,7 +114,7 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 
 	fields := [][2]string{
 		{"name", "Example dish"}, {"source_url", source}, {"ingredient_name[]", "1 onion"},
-		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."},
+		{"method_step[]", "Slice finely."}, {"method_step[]", "Fry & serve."}, {"time_minutes", "40"},
 	}
 	if response := submit("import", fields...); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/?notice=recipe+added" {
 		t.Fatalf("save = %d, %q", response.Code, response.Header().Get("Location"))
@@ -128,7 +132,8 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	if page.Code != http.StatusOK {
 		t.Fatalf("recipe page status = %d", page.Code)
 	}
-	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `form="todoist-ingredients">Add to Todoist</button>`,
+	assertContainsInOrder(t, page.Body.String(), `class="display-title">Example dish</h1>`, `Time to make: 40 min`,
+		`form="todoist-ingredients">Add to Todoist</button>`,
 		`href="/?edit=`+id+`">Edit</a>`, `href="`+source+`">Open Original</a>`,
 		`action="/api/recipes/`+id+`/delete"`, `>Remove</button>`, `src="/uploads/example.jpg"`,
 		`action="/api/push/`+id+`?view=detail"`, `name="ingredient_idx[]" value="0" checked> <span>1 onion</span>`,
@@ -144,17 +149,21 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 
 	dashboard = request(httptest.NewRequest(http.MethodGet, "/?edit="+id, nil)).Body.String()
 	assertContainsInOrder(t, dashboard, `href="/recipes/`+id+`">View Recipe</a>`, "</article>",
-		`id="edit-modal-`+id+`" data-recipe-edit-modal`, "Slice finely.", "Fry &amp; serve.")
+		`id="edit-modal-`+id+`" data-recipe-edit-modal`,
+		`name="time_minutes" type="number" min="1" value="40"`, "Slice finely.", "Fry &amp; serve.")
 	_, card, _ := strings.Cut(dashboard, `<article class="card">`)
 	card, _, _ = strings.Cut(card, "</article>")
 	assertContainsInOrder(t, card, `class="recipe-photo-link" href="/recipes/`+id+`"`, `src="/uploads/example.jpg"`,
-		`href="/recipes/`+id+`">Example dish</a>`, `>View Recipe</a>`)
-	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 1 ||
+		`href="/recipes/`+id+`">Example dish</a>`, `>40 min</span>`, `>View Recipe</a>`)
+	if strings.Count(card, "<a ") != 3 || strings.Count(card, "<button ") != 2 ||
 		!strings.Contains(card, ">View Recipe</a>") || !strings.Contains(card, ">Add to Todoist</button>") {
-		t.Fatalf("expected linked photo and title, View Recipe and Add to Todoist on the card: %s", card)
+		t.Fatalf("unexpected recipe card actions: %s", card)
 	}
 	if strings.Contains(card, "Slice finely.") || strings.Contains(card, "Method") {
 		t.Fatal("dashboard must not show a Method preview")
+	}
+	if strings.Contains(card, "Imported from") {
+		t.Fatal("recipe card must not show an import source badge")
 	}
 
 	manualSave := submit("add", [2]string{"name", "Manual recipe"}, [2]string{"ingredient_name[]", "1 onion"})
@@ -163,6 +172,75 @@ func TestReviewImportedMethodAndOpenRecipePage(t *testing.T) {
 	}
 	assertContainsInOrder(t, request(httptest.NewRequest(http.MethodGet, manualSave.Header().Get("Location"), nil)).Body.String(),
 		"recipe added", `">Manual recipe</a></h3>`)
+
+	const favouritesPath = "/?favourites=1"
+	favouritePath := "/api/recipes/" + id + "/favourite"
+	detailPath := "/recipes/" + id
+	setFavourite := func(path, value, destination string) {
+		t.Helper()
+		form := url.Values{"favourite": {value}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response := request(req)
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != destination {
+			t.Fatalf("set favourite = %d, %q; want redirect to %s", response.Code, response.Header().Get("Location"), destination)
+		}
+	}
+	assertContainsInOrder(t, card, `class="recipe-media"`, `src="/uploads/example.jpg"`,
+		`class="favourite-control" method="post" action="`+favouritePath+`"`,
+		`aria-label="Favourite: Example dish" aria-pressed="false"`, `class="card-body"`)
+	setFavourite(favouritePath, "1", "/")
+	setFavourite(favouritePath, "1", "/") // A repeated submission doesn't toggle the star back.
+	filtered := request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
+	assertContainsInOrder(t, filtered, `href="/?favourites=1" aria-current="page"`,
+		`action="`+favouritePath+`?favourites=1"`, `aria-label="Favourite: Example dish" aria-pressed="true"`,
+		`">Example dish</a></h3>`)
+	if strings.Contains(filtered, "Manual recipe") {
+		t.Fatal("favourites filter included an unstarred recipe")
+	}
+	detail := request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
+	assertContainsInOrder(t, detail, `class="recipe-media"`, `src="/uploads/example.jpg"`,
+		`action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="true"`)
+	setFavourite(favouritePath+"?view=detail", "0", detailPath)
+	detail = request(httptest.NewRequest(http.MethodGet, detailPath, nil)).Body.String()
+	assertContainsInOrder(t, detail, `action="`+favouritePath+`?view=detail"`, `aria-label="Favourite: Example dish" aria-pressed="false"`)
+	setFavourite(favouritePath+"?view=detail", "1", detailPath)
+	setFavourite(favouritePath+"?favourites=1", "0", favouritesPath)
+	filtered = request(httptest.NewRequest(http.MethodGet, favouritesPath, nil)).Body.String()
+	assertContainsInOrder(t, filtered, "No favourites yet.")
+
+	const under30Path = "/?time=under-30"
+	filtered = request(httptest.NewRequest(http.MethodGet, under30Path, nil)).Body.String()
+	assertContainsInOrder(t, filtered, "No recipes in this time range.")
+	for _, recipe := range []Recipe{
+		{ID: "quick", Name: "Quick dish", TimeMinutes: 29},
+		{ID: "thirty", Name: "Thirty-minute dish", TimeMinutes: 30},
+		{ID: "sixty", Name: "Sixty-minute dish", TimeMinutes: 60},
+		{ID: "slow", Name: "Slow dish", TimeMinutes: 61},
+	} {
+		if inserted, err := app.insertRecipe(context.Background(), recipe); err != nil || !inserted {
+			t.Fatalf("insert recipe %s = %v, %v", recipe.ID, inserted, err)
+		}
+	}
+	for _, filter := range []struct {
+		path  string
+		cards []string
+	}{
+		{under30Path, []string{"quick"}},
+		{"/?time=30-60", []string{"thirty", "sixty", id}},
+		{"/?time=over-60", []string{"slow"}},
+	} {
+		page := request(httptest.NewRequest(http.MethodGet, filter.path, nil)).Body.String()
+		assertContainsInOrder(t, page, `href="`+filter.path+`" aria-current="page"`)
+		if count := strings.Count(page, `<article class="card">`); count != len(filter.cards) {
+			t.Fatalf("filter %s returned %d cards, want %d", filter.path, count, len(filter.cards))
+		}
+		for _, cardID := range filter.cards {
+			assertContainsInOrder(t, page, `action="/api/recipes/`+cardID+`/favourite`+strings.TrimPrefix(filter.path, "/")+`"`,
+				`class="card-title-link" href="/recipes/`+cardID+`"`)
+		}
+	}
+	setFavourite("/api/recipes/quick/favourite?time=under-30", "1", under30Path)
 
 	const listID = "staples"
 	inserted, err := app.insertRegularList(context.Background(), RegularList{

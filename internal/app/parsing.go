@@ -190,6 +190,18 @@ func parseMethodFields(values []string) []string {
 	return out
 }
 
+func parseRecipeTime(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	minutes, err := strconv.Atoi(raw)
+	if err != nil || minutes <= 0 {
+		return 0, fmt.Errorf("time to make must be a positive whole number of minutes")
+	}
+	return minutes, nil
+}
+
 func splitIngredientForPrefill(raw string) (string, string) {
 	text := strings.TrimSpace(raw)
 	if text == "" {
@@ -246,24 +258,6 @@ func isUnitToken(token string) bool {
 		"pack": {}, "packs": {}, "clove": {}, "cloves": {}, "sprig": {}, "sprigs": {},
 	}[token]
 	return ok
-}
-
-func sourceLabelForURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return ""
-	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	switch host {
-	case "gousto.co.uk", "www.gousto.co.uk":
-		return "Gousto"
-	case "bbcgoodfood.com", "www.bbcgoodfood.com":
-		return "BBC Good Food"
-	case "bbc.co.uk", "www.bbc.co.uk":
-		return "BBC Food"
-	default:
-		return ""
-	}
 }
 
 func resolveImportedImageURL(sourceURL, imageURL string) string {

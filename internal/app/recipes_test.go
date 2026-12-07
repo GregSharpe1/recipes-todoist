@@ -85,7 +85,7 @@ func TestCreateRecipePersistsMethodWithAndWithoutSteps(t *testing.T) {
 	}
 }
 
-func TestSaveIngredientsHandlerUpdatesIngredientsAndMethodTogether(t *testing.T) {
+func TestSaveIngredientsHandlerUpdatesRecipeDetailsTogether(t *testing.T) {
 	database, err := sql.Open("sqlite", "file:app-recipe-edit-test?mode=memory&cache=shared")
 	if err != nil {
 		t.Fatalf("sql.Open() error = %v", err)
@@ -113,6 +113,7 @@ func TestSaveIngredientsHandlerUpdatesIngredientsAndMethodTogether(t *testing.T)
 	response := postEdit(url.Values{
 		"ingredient_text[]": {" 2 onions ", ""},
 		"method_step[]":     {"  Mix  ", "", "Serve"},
+		"time_minutes":      {"35"},
 	})
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("successful save status = %d, want %d", response.Code, http.StatusSeeOther)
@@ -121,8 +122,8 @@ func TestSaveIngredientsHandlerUpdatesIngredientsAndMethodTogether(t *testing.T)
 	if err != nil {
 		t.Fatalf("get after successful save: %v", err)
 	}
-	if !reflect.DeepEqual(got.Ingredients, []string{"2 onions"}) || !reflect.DeepEqual(got.Method, []string{"Mix", "Serve"}) {
-		t.Fatalf("saved recipe = ingredients %#v, method %#v", got.Ingredients, got.Method)
+	if !reflect.DeepEqual(got.Ingredients, []string{"2 onions"}) || !reflect.DeepEqual(got.Method, []string{"Mix", "Serve"}) || got.TimeMinutes != 35 {
+		t.Fatalf("saved recipe = %#v", got)
 	}
 
 	response = postEdit(url.Values{"ingredient_text[]": {"3 onions"}, "method_step[]": {""}})
@@ -149,11 +150,11 @@ func TestSaveIngredientsHandlerUpdatesIngredientsAndMethodTogether(t *testing.T)
 	if err != nil {
 		t.Fatalf("get after legacy save: %v", err)
 	}
-	if !reflect.DeepEqual(got.Ingredients, []string{"5 onions"}) || !reflect.DeepEqual(got.Method, []string{"Keep this"}) {
-		t.Fatalf("legacy save changed method = ingredients %#v, method %#v", got.Ingredients, got.Method)
+	if !reflect.DeepEqual(got.Ingredients, []string{"5 onions"}) || !reflect.DeepEqual(got.Method, []string{"Keep this"}) || got.TimeMinutes != 35 {
+		t.Fatalf("legacy save changed other details: %#v", got)
 	}
 
-	response = postEdit(url.Values{"ingredient_text[]": {""}, "method_step[]": {"Should not save"}})
+	response = postEdit(url.Values{"ingredient_text[]": {"6 onions"}, "method_step[]": {"Should not save"}, "time_minutes": {"-1"}})
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("invalid save status = %d, want %d", response.Code, http.StatusSeeOther)
 	}
@@ -161,7 +162,16 @@ func TestSaveIngredientsHandlerUpdatesIngredientsAndMethodTogether(t *testing.T)
 	if err != nil {
 		t.Fatalf("get after invalid save: %v", err)
 	}
-	if !reflect.DeepEqual(got.Ingredients, []string{"5 onions"}) || !reflect.DeepEqual(got.Method, []string{"Keep this"}) {
-		t.Fatalf("invalid save changed recipe = ingredients %#v, method %#v", got.Ingredients, got.Method)
+	if !reflect.DeepEqual(got.Ingredients, []string{"5 onions"}) || !reflect.DeepEqual(got.Method, []string{"Keep this"}) || got.TimeMinutes != 35 {
+		t.Fatalf("invalid save changed recipe: %#v", got)
+	}
+
+	response = postEdit(url.Values{"ingredient_text[]": {"5 onions"}, "time_minutes": {""}})
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("clear time status = %d, want %d", response.Code, http.StatusSeeOther)
+	}
+	got, err = app.getRecipeByID(ctx, "edit-me")
+	if err != nil || got.TimeMinutes != 0 {
+		t.Fatalf("after clearing time: recipe = %#v, err = %v", got, err)
 	}
 }

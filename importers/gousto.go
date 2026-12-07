@@ -88,6 +88,7 @@ type goustoRecipeEntry struct {
 	Ingredients  []goustoRecipeIngredient `json:"ingredients"`
 	PortionSizes []goustoPortionSize      `json:"portion_sizes"`
 	Instructions json.RawMessage          `json:"cooking_instructions"`
+	PrepTimes    json.RawMessage          `json:"prep_times"`
 	Image        string                   `json:"image"`
 	Media        struct {
 		Image  string `json:"image"`
@@ -205,6 +206,7 @@ func buildImportedRecipeFromEntry(entry goustoRecipeEntry, targetServings int) (
 		Name:        cleanText(entry.Title),
 		Ingredients: all,
 		Method:      goustoMethod(entry.Instructions),
+		TimeMinutes: goustoTimeMinutes(entry.PrepTimes, targetServings),
 		ImageURL:    firstNonEmptyURL(entry.Image, entry.Media.Image, entry.SEO.OpenGraphImage),
 	}
 	if result.ImageURL == "" && len(entry.Media.Images) > 0 {
@@ -230,6 +232,21 @@ func buildImportedRecipeFromEntry(entry goustoRecipeEntry, targetServings int) (
 	}
 	result.Ingredients = forTwo
 	return result, nil
+}
+
+func goustoTimeMinutes(raw json.RawMessage, servings int) int {
+	var times map[string]json.RawMessage
+	if json.Unmarshal(raw, &times) != nil {
+		return 0
+	}
+	if servings == 0 {
+		servings = 2
+	}
+	var minutes int
+	if err := json.Unmarshal(times[fmt.Sprintf("for_%d", servings)], &minutes); err != nil || minutes < 0 {
+		return 0
+	}
+	return minutes
 }
 
 func goustoMethod(raw json.RawMessage) []string {
@@ -399,6 +416,11 @@ func parseJSONLDRecipes(html string) (structuredRecipe, bool) {
 				ImportedRecipe: ImportedRecipe{
 					Name: name, Ingredients: ingredients, ImageURL: imageURL,
 					Method: extractMethod(recipe["recipeInstructions"]),
+					TimeMinutes: recipeTimeMinutes(
+						recipeDurationSeconds(recipe["totalTime"]),
+						recipeDurationSeconds(recipe["prepTime"]),
+						recipeDurationSeconds(recipe["cookTime"]),
+					),
 				},
 				yield: yield,
 			}, true
