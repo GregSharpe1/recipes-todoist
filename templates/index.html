@@ -68,6 +68,19 @@
       margin-bottom: 1rem;
     }
 
+    .recipe-filters {
+      max-width: 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+
+    .recipe-filters .tab-link {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    .recipe-filters .tab-link:focus-visible { outline-offset: -2px; }
+
     .tab-link {
       display: inline-flex;
       align-items: center;
@@ -729,7 +742,7 @@
     {{end}}
 
     {{if eq .ActiveTab "recipes"}}
-    <nav class="tabs section-tabs" aria-label="Filter recipes">
+    <nav class="tabs section-tabs recipe-filters" aria-label="Filter recipes">
       <a class="tab-link" href="/"{{if not .RecipeFilter}} aria-current="page"{{end}}>All recipes</a>
       <a class="tab-link" href="/?favourites=1"{{if eq .RecipeFilter "favourites"}} aria-current="page"{{end}}>Favourites</a>
       <a class="tab-link" href="/?time=under-30"{{if eq .RecipeFilter "under-30"}} aria-current="page"{{end}}>&lt; 30 min</a>
@@ -934,6 +947,15 @@
   <script src="/static/edit-list.js" defer></script>
   <script>
     (function () {
+      const filterBar = document.querySelector('.recipe-filters');
+      const activeFilter = filterBar?.querySelector('[aria-current="page"]');
+      if (activeFilter) {
+        const overflow = activeFilter.getBoundingClientRect().right - filterBar.getBoundingClientRect().right;
+        if (overflow > 0) {
+          filterBar.scrollLeft += overflow;
+        }
+      }
+
       const createBuilderRow = function (nameField, measurementField, namePlaceholder, measurementPlaceholder) {
         const row = document.createElement('div');
         row.className = 'ingredient-row';
